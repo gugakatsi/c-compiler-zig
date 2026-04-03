@@ -1,0 +1,47 @@
+- tests:  https://github.com/
+nlsandler/writing-a-c-compiler-tests
+
+- c-doc:
+
+
+- x64 instruction set:
+
+
+- arm64 inst set:
+
+ - python3 for tests
+
+ - C debugger
+
+- way to run x64 on mac ARM: ' softwareupdate --install-rosetta --agree-to-license' or something else maybe docker
+
+- zig requirments:
+    - regex
+    - 
+
+
+- Full implementation: https://github.com/nlsandler/nqcc2
+
+
+
+Other rrsc:
+
+-The C standard specifies how C programs are supposed to behave.
+We’ll use C17 (ISO/IEC 9899:2018), which was the latest version of
+the standard at the time this book was being written
+
+- The System V Application Binary Interface (ABI) defines a set of conventions that executables follow on Unix-like operating systems. This
+will be important starting in Chapter 9, when we implement function
+calls. You can find the latest version of the System V ABI for x64 systems
+at https://gitlab.com/x86-psABIs/x86-64-ABI.
+
+- The Intel 64 Software Developer’s Manual (https://www.intel.com/content/
+www/us/en/developer/articles/technical/intel-sdm.html) is Intel’s official
+documentation for the x64 instruction set. We care about Volume 2,
+the instruction set reference. There’s also an unofficial version at https://
+www.felixcloutier.com/x86/, which is easier to browse
+
+- Compiler Explorer (https://godbolt.org) is an extremely nifty website
+where you can see how a variety of widely used compilers translate your
+code to assembly
+
