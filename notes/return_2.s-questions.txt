@@ -1,0 +1,3 @@
+- movl	$2, %eax ?? can this be optimized ?? %eax -> %al
+- how can i test asm-s
+- %rbp	Local variable, caller-owned

@@ -1,0 +1,239 @@
+- The table below lists the commonly used registers (sixteen general-purpose plus two special)
+
+- %rsp -> Stack pointer
+- %rax for the return value from a function --? 
+
+-> Other registers are all-purpose, but have a conventional use depending on whether caller-owned or callee-owned.
+
+- For example, the registers used for the first 6 arguments and return value are all callee-owned ??
+- The callee can freely use those registers, overwriting existing values without taking any precautions
+!- If %rax holds a value the caller wants to retain, the caller must copy the value to a "safe" location before making a call.
+- The callee-owned registers are ideal for scratch/temporary use by the callee
+!- In contrast, if the callee intends to use a caller-owned register, it must first preserve its value and restore it before exiting the cal
+- The caller-owned registers are used for local state of the caller that needs to preserved across further function calls.
+
+- %rip	Instruction pointer
+- %eflags	Status/condition code bits
+
+
+Addressing modes:
+
+- True to its CISC nature
+- An addressing mode is an expression that calculates an address in memory to be read/written to
+- These expressions are used as the source or destination for a mov instruction and other instructions that access memory
+
+
+``
+
+movl $1, 0x604892         # direct (address is constant value)
+movl $1, (%rax)           # indirect (address is in register %rax)
+
+movl $1, -24(%rbp)        # indirect with displacement 
+                            (address = base %rbp + displacement -24)
+
+movl $1, 8(%rsp, %rdi, 4) # indirect with displacement and scaled-index
+                            (address = base %rsp + displ 8 + index %rdi * scale 4)
+
+movl $1, (%rax, %rcx, 8) # (special case scaled-index, displ assumed 0)
+
+movl $1, 0x8(, %rdx, 4)  # (special case scaled-index, base assumed 0)
+
+movl $1, 0x4(%rax, %rcx) # (special case scaled-index, scale assumed 1)
+
+``
+
+Common instructions
+
+- A note about instruction suffixes: many instructions have a suffix (b, w, l, or q) which 
+    indicates the bitwidth of the operation (1, 2, 4, or 8 bytes, respectively)
+- For example, if the destination register is %eax, it must be 4 bytes, if %ax it must be 2 bytes, 
+    and %al would be 1 byte
+
+- When the destination is a sub-register, only those specific bytes in the sub-register are written 
+    with one broad exception: a 32-bit instruction zeroes the high order 32 bits of the destination register
+
+
+Mov and lea
+
+- By far most frequent instruction you'll encounter is mov in one of its its multi-faceted variants.
+     Mov copies a value from source to destination. The source can be an immediate value, a register, or a memory location
+     ?? imeediative values?
+- At most one of source or destination can be memory ??
+- For the lea (load effective address) instruction, the source operand is a memory location
+     (using an addressing mode from above) and it copies the calculated source address to destination
+- Note that lea does not dereference the source address, it simply calculates its location. 
+    This means lea is nothing more than an arithmetic operation and commonly used to calculate the value of
+     simple linear combinations that have nothing to do with memory locations! ???
+
+``
+
+mov src, dst              # general form of instruction dst = src
+mov $0, %eax              # %eax = 0
+movb %al, 0x409892        # write to address 0x409892 low-byte of %eax
+mov 8(%rsp), %eax         # %eax = value read from address %rsp + 8
+
+lea 0x20(%rsp), %rdi      # %rdi = %rsp + 0x20 (no dereference!)
+lea (%rdi,%rdx,1), %rax   # %rax = %rdi + %rdx
+
+``
+
+``
+
+movsbl %al, %edx    # copy 1-byte %al, sign-extend into 4-byte %edx
+movzbl %al, %edx    # copy 1-byte %al, zero-extend into 4-byte %edx
+
+``
+
+
+
+
+- The cltq instruction is a specialized movs that operates on %rax. This no-operand instruction does sign-extension in-place on %rax; source bitwidth is l, destination bitwidth is q.
+
+``
+cltq           # operates on %rax, sign-extend 4-byte src to 8-byte dst
+                 shorthand for movslq %eax,%rax
+``
+
+
+Arithmetic and bitwise operations
+ 
+- Many of the arithmetic instructions are used for both signed and unsigned types, i.e. there is not a 
+    signed add and unsigned add, the same instruction is used for both. Where needed, the condition codes
+     set by the operation can be used to detect the different kinds of overflow ??
+
+``
+
+add src, dst       # dst += src
+sub src, dst       # dst -= src
+imul src, dst      # dst *= src
+neg dst            # dst = -dst (arithmetic inverse)
+
+and src, dst       # dst &= src
+or src, dst        # dst |= src
+xor src, dst       # dst ^= src
+not dst            # dst = ~dst (bitwise inverse)
+
+shl count, dst     # dst <<= count (left shift dst by count positions), synonym sal
+sar count, dst     # dst >>= count (arithmetic right shift dst by count positions)
+shr count, dst     # dst >>= count (logical right shift dst by count positions)
+
+# some instructions have special-case variants with different number of operands
+imul src           # single operand imul assumes other operand in %rax
+                     computes 128-bit result, stores high 64-bits in %rdx, low 64-bits in %rax
+shl dst            # dst <<= 1   (no count => assume 1, same for sar, shr, sal)
+
+``
+
+
+
+Branches and other use of condition codes
+
+- The special %eflags register stores a set of boolean flags called the condition codes. Most arithmetic 
+    operations update those codes. A conditional jump reads the condition codes to determine whether to take 
+    the branch or not. The condition codes include ZF (zero flag), SF (sign flag), OF (overflow flag, signed),
+     and CF (carry flag, unsigned). For example, if the result was zero, the ZF is set,
+      if a operation overflowed (into sign bit), OF is set.
+- The general pattern for all branches is to execute a cmp or test operation to set the flags followed by a 
+    jump instruction variant that reads the flags to determine whether to take the branch or continue on
+    . The operands to a cmp or test are immediate, register, or memory location (with at most one memory operand). 
+    There are 32 variants of conditional jump, several of which are synonyms. Here are some example branch instructions.
+
+
+Setx and movx
+
+- There are two other families of instructions that read/react to the current condition codes. The setx 
+    instructions set a destination register to 0 or 1 according to the status of condition x. 
+    The cmovx instructions will conditionally execute a move based on whether condition x holds. 
+    The x is a placeholder for any of the conditional variants: e, ne, s, ns, etc
+
+``
+sete dst           # set dst to 0 or 1 based on zero/equal condition
+setge dst          # set dst to 0 or 1 based on greater/equal condition
+cmovns src, dst    # proceed with mov if ns condition holds
+cmovle src, dst    # proceed with mov if le condition holds
+
+``
+
+- The %rsp register is used as the "stack pointer"; push and pop are used to add/remove values from the stack. 
+    The push instruction takes one operand: an immediate, a register, or a memory location. Push decrements
+     %rsp and copies the operand to be tompost on the stack. The pop instruction takes one operand,
+      the destination register. Pop copies the topmost value to destination and increments %rsp. 
+!- It is also valid to directly adjust %rsp to add/remove an entire array or a collection of variables with a single operation. 
+!- Note the stack grows downward (toward lower addresses).
+
+``
+push %rbx         # push value of %rbx onto stack
+pushq $0x3        # push immediate value 3 onto stack
+sub $0x10, %rsp   # adjust stack pointer to set aside 16 more bytes
+
+pop %rax          # pop topmost value from stack into register %rax
+add $0x10, %rsp   # adjust stack point to remove topmost 16 bytes
+``
+
+
+- Call/return are used to transfer control between functions. The callq instruction takes one operand, 
+    the address of the function being called. 
+    It pushes the return address (current value of %rip, which is the next instruction after the call) 
+    onto the stack and then jumps to the address of the function being called. The retq instruction pops the return address 
+    from the stack into %rip, thus resuming at the saved return address.
+
+- To set up for a call, the caller puts the first six arguments into registers %rdi, %rsi, %rdx, %rcx, 
+    %r8, and%r9 (any additional arguments are pushed onto the stack) and then executes the call instruction.
+
+``
+mov $0x3, %rdi    # first arg is passed in %rdi
+mov $0x7, %rsi    # second arg is passed in %rsi
+callq binky       # transfers control to function binky
+``
+
+- When callee finishes, it writes the return value (if any) to %rax, cleans up the stack, and use retq instruction to return control to the caller.
+
+``
+
+mov $0x0, %eax    # write return value to %rax
+add $0x10, %rsp   # deallocate stack frame
+retq 
+
+``
+
+!!- The target for a branch or call instruction is most typically an absolute address that was determined at 
+    compile-time. However there are cases where the target is not known until runtime, such as a switch 
+    statement compiled into a jump table or when invoking a function pointer. For these, the target address 
+    is computed and stored in a register and the branch/call variant is used je *%rax or callq *%rax to read
+     the target address from the specified register
+
+
+
+Assembly and gdb
+
+``
+
+(gdb) p $rsp
+(gdb) info reg
+
+``
+-------------------
+
+``
+(gdb) disassemble main   // disassemble, print all instructions of main
+(gdb) x/8i main          // disassemble, print first 8 instructions
+``
+
+------------------
+
+``
+breakpoints
+(gdb) b *0x08048375
+(gdb) b *main+7 
+``
+
+-------------------
+
+``
+advance instruction not line
+(gdb) stepi
+(gdb) nexti
+``
+
+
+

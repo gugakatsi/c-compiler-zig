@@ -1,0 +1,14 @@
+- https://github.com/ziglang/zig/blob/master/lib/std/array_list.zig
+- https://github.com/oven-sh/bun/blob/main/src/bun.js/webcore/Response.zig
+- https://github.com/kprotty/zap/blob/blog/src/thread_pool.zig
+- https://github.com/ziglang/zig/blob/master/lib/std/atomic.zig
+- https://github.com/ziglang/zig/blob/master/lib/std/debug.zig
+- https://ziglang.org/documentation/master/#Zig-Test
+- https://github.com/oven-sh/bun/blob/main/build.zig
+- https://ziglang.org/documentation/master/#Arrays
+- https://github.com/ziglang/zig/blob/master/lib/std/math.zig
+- https://www.youtube.com/watch?v=jIZpKpLCOiU
+- https://www.youtube.com/watch?v=jY3tPM1oNyU
+
+C:
+- https://github.com/jdah/minecraft-weekend
