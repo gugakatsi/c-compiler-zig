@@ -1,0 +1,206 @@
+- There are registers called vector registers which are specifically
+designed for integer and floating point calculations.
+- Unlike in C, assembly language and the ISA does not differentiate between signed and unsigned integers, between different types
+of pointers, or even between pointers and integers
+- set of data widths that can be referred to when moving
+data between registers and memory, and these do map onto specific
+C data types, depending on the machine1
+- 
+
+Table 8: Intel Data Types
+C type Suf. B Intel data type
+char b 1 Byte
+short w 2 Word
+int l 4 Double word
+long q 8 Quad word
+char * q 8 Quad word
+float s 4 Sing. precision
+double l 8 Dbl. precision
+
+
+x86-64 Registers
+
+
+
+Operand Forms and the mov and lea Instructions
+
+``
+
+$IMM : An immediate value is a constant, which is preceded by a
+dollar sign. Examples: $1, $0x1A, $-42.
+%ra : A register. Examples: %rax, %edx, %r8d.
+Imm(rb,ri,s) The general form of a scaled indexed operand. The
+value is computed with the following linear formula:
+Imm + rb + s * ri
+The s stands for the scaling factor, and it is limited to either 1, 2,
+4, or 8. Each part may be left out, except that if ri is left out, then
+s must, as well. Examples:
+
+``
+
+
+!!
+In x86-64 assembly, it is not legal to copy directly from one memory
+location to another memory location without first copying the data
+into a register. The general form of the mov instruction is as follows:
+movx src, dest
+where x can be replaced by b, w, l, or q to denote the width of the
+value being moved. 
+
+
+!!
+ There is one
+exception: the movl instruction moves 32-bits into the low bits of a
+register, and clears the upper 32-bits with zeros.
+
+!!
+There is another mov instruction, movabsq $IMM, Reg, which is
+used to put a 64-bit immediate value into a register. This instruciton
+is needed because in the regular mov instruction, the maximum
+immediate value is only 32 bits
+
+!!
+An important instruction that is related to movq is the leaq instruction. The difference is that instead of actually reading from
+memory, it simply puts the result of the calculation of the operand
+into the destination. You can think of it as the address of (&) operator
+in C:
+``
+leaq src, dest
+``
+
+====
+The Linux Address Space, and the Stack and the Heap:
+
+- shared library text and data The C libaries (and other shared libraries)
+are placed into a location accessable by all programs. Each program gets its own data segment for shared libraries, but the code
+is completely shared
+
+- global data Any global or static variables get stored in global memory
+
+- text The text segment (in the 0x400000 range is where a program’s
+code resides. You will see these addresses when you analyze
+code in more detail.
+
+!!- low addresses The low addresses are used by the operating system
+and hardware
+
+Pushing and Popping from the Stack:
+- 
+
+Arithmetic in Assembly:
+
+- Because the multiplication of two n-bit numbers can produce a
+2n-bit product, we have a different form of imul and and additional
+mul instruction to perform the multiplication of two 64-bit operands
+without losing information. Both instructions take a single 64-bit
+operand, but also implicitly use the %rax register as one of the
+multiplicands. The 128-bit result is always put into the combination
+of %rdx:%rax, with the upper 64-bits placed into %rdx and the lower
+64-bits place into %rax. 
+
+- The division instruction seemed to be missing from the list of
+arithmetic instructions above. However, division is another special
+case. There are two division instructions (idivq and divq), and a
+third helper instruction (ctqo) that is used as well (described below). Instead of using a single 64-bit dividend, the div instructions
+take a 128-bit dividend, located in %rdx:%rax, and then divide the
+single operand into the 128-bit dividend. The resulting quotient is....
+
+
+``
+
+idivq src : Divides the signed 128-bit combination of %rdx:%rax
+by the signed src, and puts the quotient into %rax, and puts the
+remainder into %rdx. Example: idivq %rdi
+
+divq src : Divides the unsigned 128-bit combination of %rax:%rdx
+by the unsigned src, and puts the quotient into %rax, and puts
+the remainder into %rdx. Example: idivq %rdi
+
+cqto : Sign-extends %rax into %rdx to produced a correctly-signed
+128-bit %rdx:%rax combination.
+
+``
+
+Control:
+- CF : Carry flag. The most recent instruction generated a carry out
+of the most significant bit. The carry flag is used to detect overflow for unsigned operations.
+ZF : Zero flag. The most recent instruction yielded zero.
+SF : Sign flag. The most instruction yielded a negative value.
+OF : Overflow flag. The most recent instruction caused a two’scomplement overflow, either negative or positive
+
+``
+jmp Label : Directly jump to the Label, which is usually replaced in
+C generated code with an offset (e.g., a certain number of bytes
+away from the instruction pointer). Example: jmp .L0
+jmp *Operand : Jump indirectly, based on the value in memory
+pointed to by the operand. This is used when we have a function
+pointer. Example: jmp *(%rdx)
+``
+
+More on Conditional Moves
+-  Modern processors perform what is called brach prediction
+when they read a conditional branch; i.e., they guess whether the
+program will branch, or not. The reason this is necessary is because
+modern processors have the ability to perform many115 of instruc- 115 sometimes up to hundreds
+tions in parallel, and by guessing which way a conditional branch
+will go can keep the processor working on instructions before it
+actually gets to a point where it knows whether the branch will
+happen or not. Branch prediction technology has an extremely high
+rate of correct behavior (over 90% correct), but when it mispredicts,
+the processor has to stall and throw away the result of instructions
+that it thought would get executed
+
+- 
+
+
+From C to Assembly: while Loops:
+- 
+
+Table 11: Arguments for the stackargs
+function.
+Argument Register Bytes
+a1 %rdi 8
+a2 %esi 4
+a3 %dx 2
+a4 %rcx 8
+a5 %r8 8
+a6 %r9 8
+a7 %rsp + 8 8
+a8 %rsp + 16 8
+
+
+From C to Assembly: Local Stack Storage:
+
+- 
+!!
+In x86-64 assembly, the stack can be used to hold data for a function
+aside from the arguments. When the “address of” operator, & is
+applied to a local variable, the value must be copied onto the stack
+because registers do not have addresses, and a proper address
+needs to be generated that points to the variable. Also, if the local
+variables are arrays or structs, these must also be placed onto the
+stack. Whenever a function uses the stack, it must return the stack
+pointer to its original value when the function was called in order
+to properly return to the calling function
+
+- 
+
+Caller owned and callee owned registers
+- 
+
+From C to Assembly: Recursion
+
+- 
+
+
+Managing the Heap
+
+- 124 The heap allocator requests the
+blocks of memory from Linux using
+the sbrk and/or mmap functions,
+but that is beyond the scope of this
+text. Suffice it to say that has a large
+memory block to dole out to programs
+that request memory
+
+- 
