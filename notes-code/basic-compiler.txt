@@ -1,0 +1,283 @@
+- The .globl main directive tells the assembler that main is a global symbol.
+By default, you can use a symbol only in the same assembly file (and therefore the same object file) where it’s defined
+
+- The assembler records this fact in a section
+of the object file called the symbol table, which the linker uses when it links
+object files together. The symbol table contains information about all the
+symbols in an object file or executable
+
+!- The answer is that the linker adds a bit of wrapper code called crt0 to handle setup before main runs and teardown after it
+exits. (The crt stands for C Runtime.)
+``
+
+1. Makes a function call to main. This is why main needs to be globally visible;
+if it isn’t, crt0 can’t call it.
+2. Retrieves the return value from main.
+3. Invokes the exit system call, passing it the return value from main. Then,
+exit handles whatever work needs to happen inside the operating system
+to terminate the process and turn the return value into an exit code
+
+``
+
+The Compiler Driver:
+
+- You also need a compiler driver that calls the preprocessor, compiler, assembler, and linker
+
+- gcc -E -P INPUT_FILE -o PREPROCESSED_FILE
+> he -E option tells GCC to run only the preprocessor,
+not the later steps of the compilation process
+> The -P option tells the preprocessor
+not to emit linemarkers; our lexer and parser won’t be able to process
+them
+> By convention, PREPROCESSED_FILE should have a .i file extension
+
+- gcc ASSEMBLY_FILE -o OUTPUT_FILE
+> 
+
+
+Compiler driver requirments:
+- Finally, your compiler driver should support the following options, which test_compiler
+uses to test intermediate stages:
+--lex Directs it to run the lexer, but stop before parsing
+--parse Directs it to run the lexer and parser, but stop before assembly generation
+--codegen Directs it to perform lexing, parsing, and assembly generation, but stop before code emission
+
+
+================
+The Lexer:
+
+``
+
+int A keyword
+main An identifier, whose value is “main”
+( An open parenthesis
+void A keyword
+) A close parenthesis
+{ An open brace
+return A keyword
+2 A constant, whose value is “2”
+; A semicolon
+} A close brace
+
+``
+
+- Regex helper:
+Identifier [a-zA-Z_]\w*\b
+Constant [0-9]+\b
+int keyword int\b
+void keyword void\b
+return keyword return\b
+Open parenthesis \(
+Close parenthesis \)
+Open brace {
+Close brace }
+Semicolon ;
+
+
+!- If your lexer sees a string like 123bar, it should raise an error, as
+the start of the string doesn’t match the regular expression for any token.
+
+TIPS for lexer:
+
+- Treat keywords like other identifiers.
+The regex for identifiers also matches keywords. Don’t try to simultaneously find the end of the next token and figure out whether it’s a keyword. First, 
+find the end of the token. Then, if it looks like an identifier,
+check whether it matches any keywords.
+
+- Don’t split on whitespace.
+
+- You only need to support ASCII characters.
+
+
+TEST THE LEXER:
+
+- $ ./test_compiler /path/to/your_compiler --chapter 1 --stage lex
+
+
+
+
+====================
+The Parser:
+
+- Now that you have a list of tokens, you’ll figure out how those tokens are
+grouped together into language constructs
+- In most programming languages, including C, this grouping is hierarchical
+
+- he parser
+will accept the list of tokens produced by the lexer and generate a tree representation called an abstract syntax tree
+
+- There are two approaches to writing a parser: you can write it by hand,
+or you can use a parser generator like Bison or ANTLR to produce your
+parsing code automatically
+
+- 
+
+The AST Definition:
+- This book gives AST descriptions in a language designed for specifying ASTs,
+the Zephyr Abstract Syntax Description Language (ASDL)
+
+``
+
+program = Program(function_definition)
+function_definition = Function(identifier name, statement body)
+statement = Return(exp)
+exp = Constant(int)
+
+``
+
+- statement = Return(exp) | If(exp condition, statement then, statement? else)
+
+
+
+==================
+The Formal Grammar:
+
+- So, in addition to an AST description, you need a set of rules defining how to build a language construct from a list of tokens. This ruleset is
+called a formal grammar, and it corresponds closely to the AST description.
+
+``
+
+<program> ::= <function>
+<function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
+<statement> ::= "return" <exp> ";"
+<exp> ::= <int>
+<identifier> ::= ? An identifier token ?
+<int> ::= ? A constant token ?
+
+``
+
+
+Recursive Descent Parsing:
+``
+arse_statement(tokens):
+ expect("return", tokens)
+ return_val = parse_exp(tokens)
+ expect(";", tokens)
+ return Return(return_val)
+expect(expected, tokens):
+ actual = take_token(tokens)
+ if actual != expected:
+ fail("Syntax error")
+``
+
+!- Right now, each symbol in the formal grammar has only one production rule. In later chapters, when some symbols have multiple production
+rules, the parser will need to figure out which production rule to use. It
+will do this by looking at the first few tokens in the list without removing
+them. Recursive descent parsers that look ahead a few tokens to figure out
+which production rule to use are called predictive parsers
+
+- 
+
+
+Write a pretty-printer:
+
+``
+
+Program(
+ Function(
+ name="main",
+ body=Return(
+ Constant(2)
+ )
+ )
+)
+
+``
+
+
+==========
+Assembly Generation:
+
+- The assembly generation stage should convert the AST into x64 assembly, 
+
+``
+
+program = Program(function_definition)
+function_definition = Function(identifier name, instruction* instructions)
+instruction = Mov(operand src, operand dst) | Ret
+operand = Imm(int) | Register
+
+``
+
+``
+
+AST node Assembly construct
+Program(function_definition) Program(function_definition)
+Function(name, body) Function(name, instructions)
+Return(exp) Mov(exp, Register)
+Ret
+Constant(int) Imm(int)
+
+``
+
+====================
+Code Emission
+
+!- First, if
+you’re on macOS, you should always add an underscore in front of the function name. For example, emit the label for the main function as _main. (Don’t
+add this underscore on Linux.)
+
+
+``
+
+Assembly top-level construct Output
+Program(function_definition) Print out the function definition.
+On Linux, add at end of file:
+ .section .note.GNU-stack,"",@progbits
+Function(name, instructions) .globl <name>
+<name>:
+ <instructions>
+
+ ``
+
+
+ ``
+
+ Assembly instruction Output
+Mov(src, dst) movl <src>, <dst>
+Ret ret
+
+``
+
+``
+Assembly operand Output
+Register %eax
+Imm(int) $<int>
+
+``
+
+
+
+
+Additional resources:
+
+- “Beginner’s Guide to Linkers” by David Drysdale is a good starting
+point (https://www.lurklurk.org/linkers/linkers.html).
+
+- Ian Lance Taylor’s 20-part essay on linkers goes into a lot more depth.
+The first post is at https://www.airs.com/blog/archives/38, and there’s a
+table of contents at https://lwn.net/Articles/276782/.
+
+- “Position Independent Code (PIC) in Shared Libraries,” a blog post
+by Eli Bendersky, provides an overview of how compilers, linkers, and
+assemblers work together to produce position-independent code, focusing on 32-bit machines (https://eli.thegreenplace.net/2011/11/03/position
+-independent-code-pic-in-shared-libraries).
+• “Position Independent Code (PIC) in Shared Libraries on x64,” also by
+Eli Bendersky, builds on the previous article, focusing on 64-bit systems
+(https://eli.thegreenplace.net/2011/11/11/position-independent-code-pic-in-shared
+-libraries-on-x64).
+
+
+- Abstract Syntax Tree Implementation Idioms” by Joel Jones provides a
+good overview of how to implement ASTs in various programming languages (https://hillside.net/plop/plop2003/Papers/Jones-ImplementingASTs.pdf).
+
+- “The Zephyr Abstract Syntax Description Language” by Daniel Wang,
+Andrew Appel, Jeff Korn, and Christopher Serra is the original paper
+on ASDL. It includes examples of AST definitions in a few different languages (https://www.cs.princeton.edu/~appel/papers/asdl97.pdf ).
+
+
+!! Executable stacks
+• “Executable Stack,” a blog post by Ian Lance Taylor, discusses which
+programs need executable stacks and describes how Linux systems
+figure out whether a program’s stack should be executable (https://www
+.airs.com/blog/archives/518).

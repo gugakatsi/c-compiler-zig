@@ -1,0 +1,5 @@
+3.1.2 Data Representation:
+
+Fundamental Types:
+- The __float128 type uses a 15-bit exponent, a 113-bit mantissa (the high order significant bit is implicit) and an exponent bias of 16383.
+- 
