@@ -1,4 +1,4 @@
-const regex = @import("mvzr");
+const regex = @import("./mvzr.zig");
 
 pub const TOKENS = enum {
     INT_KEYW,
@@ -15,24 +15,158 @@ pub const TOKENS = enum {
     CLOSE_BRACE,
 };
 
+// FIXME: 1. identifier should not include - etc... smbls
+// FIXME: 2.
 pub const TokenHelper = struct {
     pub fn getTokenMatchFor(word: []const u8) TOKENS {
         _ = word;
     }
 
-    pub fn isIdentifier() regex.Match {}
+    pub fn isIdentifier(word: []const u8) ?regex.Match {
+        return regex.match(word, "^[a-zA-Z_]\\w*\\b");
+    }
 
-    pub fn isIntKeyW() bool {}
+    pub fn isIntKeyW(word: []const u8) ?regex.Match {
+        return regex.match(word, "^int\\b");
+    }
 
-    pub fn isReturnKeyW() bool {}
+    pub fn isReturnKeyW(word: []const u8) ?regex.Match {
+        return regex.match(word, "^return\\b");
+    }
 
-    pub fn isVoidKeyW() bool {}
+    pub fn isVoidKeyW(word: []const u8) ?regex.Match {
+        return regex.match(word, "^void\\b");
+    }
 
-    pub fn isContstant() bool {}
+    pub fn isContstant(word: []const u8) ?regex.Match {
+        return regex.match(word, "^[0-9]+$");
+    }
 
-    pub fn isSemicolon() bool {}
+    pub fn isSemicolon(word: []const u8) ?regex.Match {
+        return regex.match(word, "^;$");
+    }
 
-    pub fn isOpenParenth() bool {}
+    pub fn isOpenParenth(word: []const u8) ?regex.Match {
+        return regex.match(word, "^\\($");
+    }
 
-    pub fn isCloseParenth() bool {}
+    pub fn isCloseParenth(word: []const u8) ?regex.Match {
+        return regex.match(word, "^\\)$");
+    }
+
+    pub fn isOpenBrace(word: []const u8) ?regex.Match {
+        return regex.match(word, "^\\{$");
+    }
+
+    pub fn isCloseBrace(word: []const u8) ?regex.Match {
+        return regex.match(word, "^\\}$");
+    }
 };
+
+const std = @import("std");
+const testing = std.testing;
+
+fn expectMatched(input: []const u8, m: ?regex.Match) !void {
+    if (m == null) {
+        std.debug.print("expected match for: '{s}'\n", .{input});
+    }
+    try testing.expect(m != null);
+}
+
+fn expectNotMatched(input: []const u8, m: ?regex.Match) !void {
+    if (m != null) {
+        std.debug.print("expected no match for: '{s}'\n", .{input});
+    }
+    try testing.expect(m == null);
+}
+
+test "isIntKeyW matches only int" {
+    try expectMatched("int", TokenHelper.isIntKeyW("int"));
+    try expectNotMatched("integer", TokenHelper.isIntKeyW("integer"));
+    try expectNotMatched("intx", TokenHelper.isIntKeyW("intx"));
+    try expectNotMatched("xint", TokenHelper.isIntKeyW("xint"));
+    try expectNotMatched("return", TokenHelper.isIntKeyW("return"));
+}
+
+test "isReturnKeyW matches only return" {
+    try expectMatched("return", TokenHelper.isReturnKeyW("return"));
+    try expectNotMatched("returnValue", TokenHelper.isReturnKeyW("returnValue"));
+    try expectNotMatched("xreturn", TokenHelper.isReturnKeyW("xreturn"));
+    try expectNotMatched("int", TokenHelper.isReturnKeyW("int"));
+}
+
+test "isVoidKeyW matches only void" {
+    try expectMatched("void", TokenHelper.isVoidKeyW("void"));
+    try expectNotMatched("voided", TokenHelper.isVoidKeyW("voided"));
+    try expectNotMatched("xvoid", TokenHelper.isVoidKeyW("xvoid"));
+    try expectNotMatched("int", TokenHelper.isVoidKeyW("int"));
+}
+
+test "isIdentifier matches valid identifiers" {
+    try expectMatched("a", TokenHelper.isIdentifier("a"));
+    try expectMatched("_a", TokenHelper.isIdentifier("_a"));
+    try expectMatched("main", TokenHelper.isIdentifier("main"));
+    try expectMatched("hello123", TokenHelper.isIdentifier("hello123"));
+    try expectMatched("_tmp99", TokenHelper.isIdentifier("_tmp99"));
+}
+
+// TODO: should regex include anti int and stuff? or not
+test "isIdentifier rejects invalid identifiers" {
+    try expectNotMatched("123abc", TokenHelper.isIdentifier("123abc"));
+    try expectNotMatched("9", TokenHelper.isIdentifier("9"));
+    // try expectNotMatched("int", TokenHelper.isIdentifier("int"));
+    // try expectNotMatched("return", TokenHelper.isIdentifier("return"));
+    // try expectNotMatched("void", TokenHelper.isIdentifier("void"));
+    // try expectNotMatched("a-b", TokenHelper.isIdentifier("a-b"));
+    try expectNotMatched("", TokenHelper.isIdentifier(""));
+}
+
+test "isContstant matches integer constants" {
+    try expectMatched("0", TokenHelper.isContstant("0"));
+    try expectMatched("1", TokenHelper.isContstant("1"));
+    try expectMatched("42", TokenHelper.isContstant("42"));
+    try expectMatched("999999", TokenHelper.isContstant("999999"));
+}
+
+test "isContstant rejects non constants" {
+    try expectNotMatched("int", TokenHelper.isContstant("int"));
+    try expectNotMatched("abc", TokenHelper.isContstant("abc"));
+    try expectNotMatched("12abc", TokenHelper.isContstant("12abc"));
+    try expectNotMatched("abc12", TokenHelper.isContstant("abc12"));
+    try expectNotMatched("", TokenHelper.isContstant(""));
+}
+
+test "isSemicolon" {
+    try expectMatched(";", TokenHelper.isSemicolon(";"));
+    try expectNotMatched(";;", TokenHelper.isSemicolon(";;"));
+    try expectNotMatched(":", TokenHelper.isSemicolon(":"));
+    try expectNotMatched("", TokenHelper.isSemicolon(""));
+}
+
+test "isOpenParenth" {
+    try expectMatched("(", TokenHelper.isOpenParenth("("));
+    try expectNotMatched(")", TokenHelper.isOpenParenth(")"));
+    try expectNotMatched("((", TokenHelper.isOpenParenth("(("));
+    try expectNotMatched("", TokenHelper.isOpenParenth(""));
+}
+
+test "isCloseParenth" {
+    try expectMatched(")", TokenHelper.isCloseParenth(")"));
+    try expectNotMatched("(", TokenHelper.isCloseParenth("("));
+    try expectNotMatched("))", TokenHelper.isCloseParenth("))"));
+    try expectNotMatched("", TokenHelper.isCloseParenth(""));
+}
+
+test "isOpenBrace" {
+    try expectMatched("{", TokenHelper.isOpenBrace("{"));
+    try expectNotMatched("}", TokenHelper.isOpenBrace("}"));
+    try expectNotMatched("{{", TokenHelper.isOpenBrace("{{"));
+    try expectNotMatched("", TokenHelper.isOpenBrace(""));
+}
+
+test "isCloseBrace" {
+    try expectMatched("}", TokenHelper.isCloseBrace("}"));
+    try expectNotMatched("{", TokenHelper.isCloseBrace("{"));
+    try expectNotMatched("}}", TokenHelper.isCloseBrace("}}"));
+    try expectNotMatched("", TokenHelper.isCloseBrace(""));
+}
