@@ -56,7 +56,7 @@ pub const Lexer = struct {
             const token = if (isAlpha(c))
                 self.identifierOrKeyword()
             else if (isDigit(c))
-                self.constantNumber()
+                try self.constantNumber()
             else switch (c) {
                 ';' => blk: {
                     self.advance();
@@ -189,12 +189,17 @@ pub const Lexer = struct {
         };
     }
 
-    pub fn constantNumber(self: *Lexer) Token {
+    pub fn constantNumber(self: *Lexer) !Token {
         const start = self.inputCursor;
 
         while (self.peek()) |c| {
             if (!isDigit(c)) break;
             self.advance();
+        }
+
+        // FIXME: fix with regex?
+        if (self.peekN(1)) |c| {
+            if (isAlpha(c)) return error.LexerInvalidConstant;
         }
 
         const number = self.inputContent[start..self.inputCursor];

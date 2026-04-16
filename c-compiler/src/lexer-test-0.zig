@@ -147,7 +147,7 @@ test "constantNumber returns constant token" {
     };
     defer lexer.tokens.deinit(testing.allocator);
 
-    try expectToken(lexer.constantNumber(), .CONSTANT, "12345");
+    try expectToken(try lexer.constantNumber(), .CONSTANT, "12345");
 }
 
 test "equalsFamily returns equals token" {
@@ -258,6 +258,89 @@ test "tokenize invalid character returns error" {
     defer tmp.cleanup();
 
     const path = try writeTempFile(&tmp, "bad.c", "@");
+    defer testing.allocator.free(path);
+
+    var lexer = try Lexer.init(testing.allocator, path, "out.txt");
+    defer lexer.deinit();
+
+    try testing.expectError(error.LexerInvalidCharacterInCode, lexer.tokenize());
+}
+
+test "A single backslash is not a valid token" {
+    var lexer = Lexer{
+        .allocator = testing.allocator,
+        .inputFileName = "",
+        .outputFileName = "",
+        .inputContent = "\\",
+        .inputCursor = 0,
+        .tokens = std.ArrayList(Token).empty,
+        .tokenCursor = 0,
+    };
+    defer lexer.tokens.deinit(testing.allocator);
+
+    try testing.expect(lexer.tokens.items.len == 0);
+}
+
+test "invalid simple function" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const path = try writeTempFile(&tmp, "simple.c",
+        \\int main(void) {
+        \\    return 0@1;
+        \\}
+    );
+    defer testing.allocator.free(path);
+
+    var lexer = try Lexer.init(testing.allocator, path, "out.txt");
+    defer lexer.deinit();
+
+    // std.debug.print("TOKENS {any}", .{lexer.tokens});
+
+    try testing.expectError(error.LexerInvalidCharacterInCode, lexer.tokenize());
+}
+
+test "A backtick is not a valid token" {
+    var lexer = Lexer{
+        .allocator = testing.allocator,
+        .inputFileName = "",
+        .outputFileName = "",
+        .inputContent = "`",
+        .inputCursor = 0,
+        .tokens = std.ArrayList(Token).empty,
+        .tokenCursor = 0,
+    };
+    defer lexer.tokens.deinit(testing.allocator);
+
+    try testing.expect(lexer.tokens.items.len == 0);
+}
+
+test "invalid simple function return identifier" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const path = try writeTempFile(&tmp, "simple.c",
+        \\int main(void) {
+        \\    return 1foo;
+        \\}
+    );
+    defer testing.allocator.free(path);
+
+    var lexer = try Lexer.init(testing.allocator, path, "out.txt");
+    defer lexer.deinit();
+
+    try testing.expectError(error.LexerInvalidConstant, lexer.tokenize());
+}
+
+test "invalid simple function return identifier2" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const path = try writeTempFile(&tmp, "simple.c",
+        \\int main(void) {
+        \\    return @b;
+        \\}
+    );
     defer testing.allocator.free(path);
 
     var lexer = try Lexer.init(testing.allocator, path, "out.txt");
