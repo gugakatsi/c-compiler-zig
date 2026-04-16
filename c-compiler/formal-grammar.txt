@@ -1,0 +1,18 @@
+<program> ::= <function>
+<function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
+<statement> ::= "return" <exp> ";"
+<exp> ::= <int>
+<identifier> ::= ? An identifier token ?
+<int> ::= ? A constant token ?
+
+
+
+parse_statement(tokens):
+ expect("return", tokens)
+ return_val = parse_exp(tokens)
+ expect(";", tokens)
+ return Return(return_val)
+expect(expected, tokens):
+ actual = take_token(tokens)
+ if actual != expected:
+ fail("Syntax error")
