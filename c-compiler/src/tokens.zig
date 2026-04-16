@@ -1,9 +1,18 @@
 const regex = @import("./mvzr.zig");
 
+pub const Token = struct {
+    tokenType: TOKENS,
+    word: []const u8,
+};
+
 pub const TOKENS = enum {
     INT_KEYW,
     RETURN_KEYW,
     VOID_KEYW,
+
+    LOGICAL_EQUALS,
+    EQUALS,
+    NOT_EQUALS,
 
     IDENTIFIER,
     CONSTANT,
@@ -23,7 +32,7 @@ pub const TokenHelper = struct {
     }
 
     pub fn isIdentifier(word: []const u8) ?regex.Match {
-        return regex.match(word, "^[a-zA-Z_]\\w*\\b");
+        return regex.match(word, "^[a-zA-Z_]\\w*\\b$");
     }
 
     pub fn isIntKeyW(word: []const u8) ?regex.Match {
@@ -117,7 +126,7 @@ test "isIdentifier rejects invalid identifiers" {
     // try expectNotMatched("int", TokenHelper.isIdentifier("int"));
     // try expectNotMatched("return", TokenHelper.isIdentifier("return"));
     // try expectNotMatched("void", TokenHelper.isIdentifier("void"));
-    // try expectNotMatched("a-b", TokenHelper.isIdentifier("a-b"));
+    try expectNotMatched("a-b", TokenHelper.isIdentifier("a-b"));
     try expectNotMatched("", TokenHelper.isIdentifier(""));
 }
 

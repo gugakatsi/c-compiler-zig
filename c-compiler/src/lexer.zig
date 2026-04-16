@@ -1,0 +1,234 @@
+const std = @import("std");
+
+const fsHelper = @import("./fs-helper.zig");
+const tokens_mod = @import("./tokens.zig");
+
+const Token = tokens_mod.Token;
+const TokenType = tokens_mod.TOKENS;
+const TokenHelper = tokens_mod.TokenHelper;
+
+pub const Lexer = struct {
+    allocator: std.mem.Allocator,
+
+    inputFileName: []const u8,
+    outputFileName: []const u8,
+
+    inputContent: []const u8,
+    inputCursor: usize,
+    tokens: std.ArrayList(Token),
+    tokenCursor: usize,
+
+    pub fn init(
+        allocator: std.mem.Allocator,
+        inputFileName: []const u8,
+        outputFileName: []const u8,
+    ) !Lexer {
+        return .{
+            .allocator = allocator,
+            .inputFileName = inputFileName,
+            .outputFileName = outputFileName,
+            .inputContent = try fsHelper.readDataFromFile(inputFileName, allocator),
+            .inputCursor = 0,
+            .tokens = std.ArrayList(Token).empty,
+            .tokenCursor = 0,
+        };
+    }
+
+    pub fn deinit(self: *Lexer) void {
+        self.tokens.deinit(self.allocator);
+        self.allocator.free(self.inputContent);
+    }
+
+    pub fn reset(self: *Lexer) void {
+        self.inputCursor = 0;
+        self.tokenCursor = 0;
+        self.tokens.clearRetainingCapacity();
+    }
+
+    pub fn tokenize(self: *Lexer) !void {
+        self.reset();
+
+        while (true) {
+            self.skipWhiteSpace();
+
+            const c = self.peek() orelse break;
+
+            const token = if (isAlpha(c))
+                self.identifierOrKeyword()
+            else if (isDigit(c))
+                self.constantNumber()
+            else switch (c) {
+                ';' => blk: {
+                    self.advance();
+                    break :blk Token{
+                        .tokenType = .SEMICOLON,
+                        .word = ";",
+                    };
+                },
+                '(' => blk: {
+                    self.advance();
+                    break :blk Token{
+                        .tokenType = .OPEN_PARENTH,
+                        .word = "(",
+                    };
+                },
+                ')' => blk: {
+                    self.advance();
+                    break :blk Token{
+                        .tokenType = .CLOSE_PARENTH,
+                        .word = ")",
+                    };
+                },
+                '{' => blk: {
+                    self.advance();
+                    break :blk Token{
+                        .tokenType = .OPEN_BRACE,
+                        .word = "{",
+                    };
+                },
+                '}' => blk: {
+                    self.advance();
+                    break :blk Token{
+                        .tokenType = .CLOSE_BRACE,
+                        .word = "}",
+                    };
+                },
+                '=' => self.equalsFamily(),
+                else => {
+                    std.debug.print("[LEXER ERROR] invalid char: '{c}'\n", .{c});
+                    return error.LexerInvalidCharacterInCode;
+                },
+            };
+
+            try self.tokens.append(self.allocator, token);
+        }
+    }
+
+    pub fn peek(self: *Lexer) ?u8 {
+        if (self.inputCursor >= self.inputContent.len) return null;
+        return self.inputContent[self.inputCursor];
+    }
+
+    pub fn peekN(self: *Lexer, n: usize) ?u8 {
+        const idx = self.inputCursor + n;
+        if (idx >= self.inputContent.len) return null;
+        return self.inputContent[idx];
+    }
+
+    pub fn advance(self: *Lexer) void {
+        if (self.inputCursor < self.inputContent.len) {
+            self.inputCursor += 1;
+        }
+    }
+
+    pub fn skipWhiteSpace(self: *Lexer) void {
+        while (self.peek()) |c| {
+            if (c == ' ' or c == '\n' or c == '\t' or c == '\r') {
+                self.advance();
+            } else {
+                break;
+            }
+        }
+    }
+
+    pub fn tokenType(self: *Lexer, word: []const u8) !TokenType {
+        _ = self;
+
+        if (TokenHelper.isIntKeyW(word) != null) return .INT_KEYW;
+        if (TokenHelper.isVoidKeyW(word) != null) return .VOID_KEYW;
+        if (TokenHelper.isReturnKeyW(word) != null) return .RETURN_KEYW;
+        if (TokenHelper.isContstant(word) != null) return .CONSTANT;
+        if (TokenHelper.isSemicolon(word) != null) return .SEMICOLON;
+        if (TokenHelper.isOpenParenth(word) != null) return .OPEN_PARENTH;
+        if (TokenHelper.isCloseParenth(word) != null) return .CLOSE_PARENTH;
+        if (TokenHelper.isOpenBrace(word) != null) return .OPEN_BRACE;
+        if (TokenHelper.isCloseBrace(word) != null) return .CLOSE_BRACE;
+        if (TokenHelper.isIdentifier(word) != null) return .IDENTIFIER;
+
+        std.debug.print("ERROR NO TOKEN TYPE FOR {s}\n", .{word});
+        return error.LexerNoTokenTypeForWord;
+    }
+
+    pub fn isAlpha(c: u8) bool {
+        return (c >= 'a' and c <= 'z') or
+            (c >= 'A' and c <= 'Z') or
+            c == '_';
+    }
+
+    pub fn isDigit(c: u8) bool {
+        return c >= '0' and c <= '9';
+    }
+
+    pub fn isAlphaNum(c: u8) bool {
+        return isAlpha(c) or isDigit(c);
+    }
+
+    pub fn identifierOrKeyword(self: *Lexer) Token {
+        const start = self.inputCursor;
+
+        while (self.peek()) |c| {
+            if (!isAlphaNum(c)) break;
+            self.advance();
+        }
+
+        const word = self.inputContent[start..self.inputCursor];
+
+        if (TokenHelper.isIntKeyW(word) != null) {
+            return .{ .tokenType = .INT_KEYW, .word = word };
+        }
+        if (TokenHelper.isVoidKeyW(word) != null) {
+            return .{ .tokenType = .VOID_KEYW, .word = word };
+        }
+        if (TokenHelper.isReturnKeyW(word) != null) {
+            return .{ .tokenType = .RETURN_KEYW, .word = word };
+        }
+
+        return .{
+            .tokenType = .IDENTIFIER,
+            .word = word,
+        };
+    }
+
+    pub fn constantNumber(self: *Lexer) Token {
+        const start = self.inputCursor;
+
+        while (self.peek()) |c| {
+            if (!isDigit(c)) break;
+            self.advance();
+        }
+
+        const number = self.inputContent[start..self.inputCursor];
+
+        return .{
+            .tokenType = .CONSTANT,
+            .word = number,
+        };
+    }
+
+    pub fn equalsFamily(self: *Lexer) Token {
+        const start = self.inputCursor;
+        self.advance(); // consume first '='
+
+        if (self.peek()) |c| {
+            if (c == '=') {
+                self.advance();
+                return .{
+                    .tokenType = .LOGICAL_EQUALS,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
+            }
+        }
+
+        return .{
+            .tokenType = .EQUALS,
+            .word = self.inputContent[start..self.inputCursor],
+        };
+    }
+
+    pub fn nextToken(self: *Lexer) ?Token {
+        if (self.tokenCursor >= self.tokens.items.len) return null;
+        const token = self.tokens.items[self.tokenCursor];
+        self.tokenCursor += 1;
+        return token;
+    }
+};
