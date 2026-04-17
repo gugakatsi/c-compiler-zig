@@ -1,0 +1,14 @@
+- on linux:  .section .note.GNU-stack,"",@progbits
+
+- Program(function_definition) Print out the function definition.
+On Linux, add at end of file:
+ .section .note.GNU-stack,"",@progbits
+- Function(name, instructions) .globl <name>
+                                        <name>:
+                                        <instructions>
+- Mov(src, dst) movl <src>, <dst>
+Ret ret
+
+- Register %eax
+- Imm(int) $<int>
+
