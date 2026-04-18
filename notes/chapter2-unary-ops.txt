@@ -1,0 +1,494 @@
+nt main(void) {
+ return ~(-2);
+}
+
+--->
+
+ .globl main
+main:
+ pushq %rbp
+ movq %rsp, %rbp
+ subq $8, %rsp
+ 1 movl $2, 2 -4(%rbp)
+ 3 negl -4(%rbp)
+ 4 movl -4(%rbp), %r10d
+ 5 movl %r10d, -8(%rbp)
+ 6 notl -8(%rbp)
+ 7 movl -8(%rbp), %eax
+ movq %rbp, %rsp
+ popq
+ ret
+
+
+-- The first three instructions after main form the function prologue
+
+-- After the function prologue, we calculate the
+intermediate result, –2, and then the final result 1
+-> toring each of them
+at a unique memory address.
+-> This isn’t very efficient, since we waste a lot of
+instructions copying values from one address to another
+
+--> The first mov instruction 1 stores 2 at an address in memory.
+--> The operand -4(%rbp) 2 means “the value stored in the RBP register, minus four.”
+The value in RBP is a memory address on the stack (more on this shortly),
+--> 
+
+
+!!-  If you compile Listing 2-1 to assembly using GCC, Clang, or any other production
+C compiler, it won’t look anything like Listing 2-2. That’s because those compilers
+evaluate constant expressions at compile time, even when you’ve disabled optimizations! I’m guessing they behave this way because some constant expressions, like static
+variable initializers, must be evaluated at compile time, and evaluating all constant
+expressions at compile time is simpler than evaluating only some.
+
+
+
+-----------------------------------
+The Stack
+-----------------------------------
+
+- why we refer to stack addresses relative
+to a value in the RBP register?
+
+- The RSP register,
+also called the stack pointer, always holds the address of the top of the stack. 
+
+- The stack grows toward lower memory addresses
+
+!- When you push
+something onto the stack, you decrement RSP. 
+->  That means the “top of
+the stack”—the address stored in RSP—is the lowest address on the stack
+
+
+push $3 does
+1. Writes the value being pushed (in this example, 3) to the next empty
+spot on the stack -> The push and pop instructions adjust the stack pointer
+in 8-byte increments, and the top value on the stack is currently at the
+address stored in RSP, so the next empty spot is RSP – 8.
+
+2. Decrements RSP by 8 bytes. The new address in RSP is now the top of
+the stack, and the value at that address is 3.
+
+!-. The pop instruction performs the opposite operation. For example, pop
+%rax copies the value at the top of the stack into the RAX register, then adds
+8 bytes to RSP
+
+!- Values of type int—like the return value in Listing 2-1—
+are only 4 bytes. You can’t push only 4 bytes onto the stack, but you can
+use movl to copy a 4-byte value into stack space you’ve already allocated
+!- A
+couple of instructions do this in Listing 2-2, including movl $2, -4(%rbp).
+(On 32-bit systems, the reverse is true; you can push and pop 4-byte values
+but not 8-byte values
+
+!-  On both kinds of systems, it’s also possible, though
+very unusual, to push and pop 2-byte values using the pushw and popw instructions; the w suffix, for word, indicates that the instruction takes a 2-byte
+operand.
+
+------------------------
+- The stack isn’t just an undifferentiated chunk of memory; it’s divided
+into sections called stack frames
+-> Whenever a function is called, it allocates
+some memory at the top of the stack by decreasing the stack pointer. This
+memory is the function’s stack frame, where it stores local variables and
+temporary values. Just before the function returns, it deallocates its stack
+frame, restoring the stack pointer to its previous value
+!-> By convention, the
+RBP register points to the base of the current stack frame
+!-> We refer to data in the current stack
+frame relative to the address stored in RBP.
+!-> Since the stack grows
+toward lower memory addresses, every address in the current stack frame
+is lower than the address stored in RBP; this is why the addresses of local
+variables, like -4(%rbp), all have negative offsets from RBP
+!!!-> (It’s possible to refer to local variables and parameters relative to RSP instead, and not bother with RBP at all; most production compilers do this as an optimization.
+
+------------------------
+Function prologue:
+
+1.  pushq %rbp saves the current value of RBP, the address of the base of
+the caller’s stack frame, onto the stack. We’ll need this value when we
+restore the caller’s stack frame later. This value will be at the bottom of
+the new stack frame established by the next instruction
+2. movq %rsp, %rbp makes the top of the stack the base of the new stack
+frame
+3. . subq $n, %rsp decrements the stack pointer by n bytes. The stack frame
+now has n bytes available to store local and temporary variables.
+
+-------------------------
+
+The function epilogue restores the caller’s stack frame by setting RSP
+and RBP back to the same values they had before the function prologue.
+This requires two instructions:
+
+1.  movq %rbp, %rsp puts us back where we were after the second instruction
+of the function prologue: both RSP and RBP point to the bottom of the
+current stack frame, which holds the caller’s value for RBP.
+
+2. popq %rbp reverses the first instruction of the function prologue and
+restores the caller’s values for the RSP and RBP registers. It restores
+RBP because the value at the top of the stack was the base address
+of the caller’s stack frame that we saved at the start of the prologue.
+
+
+----------------------
+LEXER:
+----------------------
+
+NEW OPS:
+~ A tilde, the bitwise complement operator
+- A hyphen, the negation operator
+-- Two hyphens, the decrement operator
+
+
+example:
+
+`
+int main(void) {
+ return -(-2);
+}
+`
+
+!- That’s why your lexer needs
+to know that -- is a single token, not just two negation operators in a row.
+(On the other hand, the lexer should lex ~~ as two bitwise complement
+operators in a row. Expressions like ~~2 are valid.)
+
+
+--------------------------
+The Parser
+--------------------------
+
+
+`
+
+program = Program(function_definition)
+function_definition = Function(identifier name, statement body)
+statement = Return(exp)
+exp = Constant(int) | Unary(unary_operator, exp)
+unary_operator = Complement | Negate
+
+`
+
+`
+
+<program> ::= <function>
+<function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
+<statement> ::= "return" <exp> ";"
+<exp> ::= <int> | <unop> <exp> | "(" <exp> ")"
+<unop> ::= "-" | "~"
+<identifier> ::= ? An identifier token ?
+<int> ::= ? A constant token ?
+
+`
+
+``
+
+parse_exp(tokens):
+ next_token = peek(tokens)
+ 1 if next_token is an int:
+ --snip--
+ 2 else if next_token is "~" or "-":
+ operator = parse_unop(tokens)
+ inner_exp = parse_exp(tokens)
+ 3 return Unary(operator, inner_exp)
+ 4 else if next_token == "(":
+ take_token(tokens)
+ inner_exp = parse_exp(tokens)
+ expect(")", tokens)
+ 5 return inner_exp
+ 6 else:
+ fail("Malformed expression")
+
+``
+
+
+
+---------------------------------------------
+TACKY: A New Intermediate Representation
+---------------------------------------------
+
+- A single expression like -(~2) needs to be broken up into
+two assembly instructions: one to apply the inner bitwise complement operation and another to apply the outer negation operation.
+!- We’ll bridge the gap between C and assembly using a new intermediate
+representation (IR), three-address code (TAC). In TAC, the operands of each
+instruction are constants or variables, not nested expressions. It’s called
+three-address code because most instructions use at most three values: two source operands and a destination
+!- ``
+
+tmp0 = 2 * 3
+tmp1 = 1 + tmp0
+return tmp1
+
+``
+
+!!!1- it has a simple, uniform structure, which makes it
+easy to answer questions like “Is the result of this expression ever used?” or
+“Will this variable always have the same value?” The answers to those questions determine what optimizations are safe to perform
+
+!!!! ntermediate representations like three-address code are useful for another reason, although it isn’t relevant to this project. An IR can provide a common target
+for multiple source languages and a common starting point for assembly generation for multiple target architectures. The LLVM compiler framework (https://
+llvm.org) is a great example of this
+
+
+----------------------
+Defining TACKY
+
+function_definition = Function(identifier, 1 instruction* body)
+
+->
+
+program = Program(function_definition)
+function_definition = Function(identifier, 1 instruction* body)
+instruction = Return(val) | Unary(unary_operator, val src, val dst)
+val = Constant(int) | Var(identifier)
+unary_operator = Complement | Negate
+
+- Return returns a value; Unary performs some unary operation on src, the source value for the expression, and stores the result in dst,
+the destination
+-> !! The TACKY we generate must meet one requirement that isn’t explicit in Listing 2-9: the dst of a
+unary operation must be a temporary Var, not a Constant. Trying to assign a
+value to a constant wouldn’t make sense
+
+
+-------------------------------
+Generating TACKY
+-------------------------------
+
+- Return(Constant(3)) Return(Constant(3))
+- Return(Unary(Complement, Constant(2))) Unary(Complement, Constant(2), Var("tmp.0"))
+Return(Var("tmp.0"))
+- PG 77 
+
+``
+
+emit_tacky(e, instructions):
+ match e with
+ 1 | Constant(c) ->
+ return 2 Constant(c)
+ | Unary(op, inner) ->
+ src = emit_tacky(inner, instructions)
+ dst_name = make_temporary()
+ dst = Var(dst_name)
+ tacky_op = convert_unop(op)
+ instructions.append(Unary(tacky_op, src, dst))
+ return dst
+
+``
+
+- This pseudocode emits the instructions needed to calculate an expression by appending them to the instructions argument. It also returns a
+TACKY val that represents the result of the expression, which we’ll use
+when translating the outer expression or statement
+
+
+-----------------------------
+Generating Names for Temporary Variables
+-----------------------------
+
+- 
+
+-----------------------------
+Updating the Compiler Driver
+-----------------------------
+
+- 
+
+
+-----------------------------
+Assembly Generation
+-----------------------------
+
+!- First, we’ll produce an assembly AST, but
+still refer to temporary variables directly. Next, we’ll replace those variables
+with concrete addresses on the stack. That step will result in some invalid
+instructions because many x64 assembly instructions can’t use memory
+addresses for both operands. So, in the last compiler pass, we’ll rewrite the
+assembly AST to fix any invalid instructions
+
+
+------------------------------
+Converting TACKY to Assembly
+------------------------------
+
+!- Listing 2-11, includes a construct corresponding
+to the sub instruction (the third instruction in the function prologue).
+This construct specifies how many bytes we need to subtract from the stack
+pointer. The assembly AST doesn’t include the other instructions from the
+prologue and epilogue; these instructions are always the same, so we can
+add them during code emission
+
+!- We’ll also introduce pseudoregisters to represent temporary variables.
+We use pseudoregisters as operands in assembly instructions, like real
+registers; the only difference is that we have an unlimited supply of them. 
+
+- They aren’t real registers, they can’t appear in the final assembly
+program; they’ll need to be replaced by real registers or memory addresses
+in a later compiler pass
+
+!- For now, we’ll assign every pseudoregister to a
+distinct address in memory. In Part III, we’ll write a register allocator, which
+assigns as many pseudoregisters as possible to hardware registers instead of
+memory addresses.
+
+!!!
+``
+
+program = Program(function_definition)
+function_definition = Function(identifier name, instruction* instructions)
+instruction = Mov(operand src, operand dst)
+ | Unary(unary_operator, operand)
+ | AllocateStack(int)
+ | Ret
+unary_operator = Neg | Not
+operand = Imm(int) | Reg(reg) | Pseudo(identifier) | Stack(int)
+reg = AX | R10
+
+``
+
+!- The AllocateStack constructor represents the third instruction in the
+function prologue, subq $n, %rsp. Its one child, an integer, indicates the
+number of bytes we subtract from RSP.
+
+!- Ultimately, we need to replace every
+pseudoregister with a location on the stack; we represent those with the
+Stack operand, which indicates the stack address at the given offset from
+RBP. For example, we’d represent the operand -4(%rbp) with the assembly
+AST node Stack(-4).
+
+- Every hardware register has several aliases, depending on how many bytes of the register you need. EAX refers to the lower 32 bits of the 64-bit RAX register, and R10D
+refers to the lower 32 bits of the 64-bit R10 register. The names AL and R10B refer to
+the lower 8 bits of RAX and R10, respectively. Register names in the assembly AST
+are size agnostic, so AX in Listing 2-11 can refer to the register alias RAX, EAX, or
+AL, depending on context. (The name AX normally refers to the lower 16 bytes of
+RAX, but we won’t use 16-byte register aliases in this book.)
+
+``
+
+Program(function_definition) Program(function_definition)
+Function(name, instructions) Function(name, instructions)
+
+``
+
+Return(val)
+->
+Mov(val, Reg(AX))
+Ret
+
+Unary(unary_operator, src, dst) 
+-> 
+Mov(src, dst)
+Unary(unary_operator, dst)
+
+
+``
+
+Complement Not
+Negate Neg
+
+``
+
+``
+Constant(int) Imm(int)
+Var(identifier) Pseudo(identifier)
+``
+
+-----------------------------
+Replacing Pseudoregisters
+-----------------------------
+
+!!- Next, we write a compiler pass to replace each Pseudo operand with a Stack
+operand, leaving the rest of the assembly AST unchanged. In Listing 2-2, we
+used two stack locations: -4(%rbp) and -8(%rbp). This pass follows the same
+pattern: we replace the first temporary variable we see with Stack(-4), the
+next with Stack(-8), and so on
+
+!!- You’ll need to maintain a map
+from identifiers to offsets as you go so you can replace each pseudoregister
+with the same address on the stack every time it appears. For example, if
+you process the instructions
+
+``
+Mov(Imm(2), Pseudo("a"))
+Unary(Neg, Pseudo("a"))
+``
+
+--> ou should replace Pseudo("a") with the same Stack operand in both
+instructions.
+This compiler pass should also return the stack offset of the final temporary variable, because that tells us how many bytes to allocate on the
+stack in the next pas
+
+
+- 
+
+
+-------------------------------------
+Fixing Up Instructions
+-------------------------------------
+
+- First, we’ll insert the AllocateStack instruction at the very beginning of the instruction list in the function_definition. The integer argument
+to AllocateStack should be the stack offset of the last temporary variable we
+allocated in the previous compiler pass. That way, we’ll allocate enough
+space on the stack to accommodate every address we use
+
+- For example, if
+we replace three temporary variables, replacing the last one with -12(%rbp),
+we’ll insert AllocateStack(12) at the front of the instruction list.
+
+- . If you try to assemble a
+program with an instruction like movl -4(%rbp), -8(%rbp), the assembler will
+reject it. When you encounter an invalid mov instruction, rewrite it to first
+copy from the source address into R10D and then copy from R10D to the
+destination. For example, the instruction
+
+- movl -4(%rbp), -8(%rbp) --> movl -4(%rbp), %r10d
+                              movl %r10d, -8(%rbp)
+
+
+
+
+-----------------------------------
+Code Emission PG 83 
+----------------------------------
+
+- Function(name, instructions) .globl <name>
+<name>:
+ pushq %rbp
+ movq %rsp, %rbp
+ <instructions
+
+- Mov(src, dst) movl <src>, <dst>
+
+- Unary(unary_operator, operand) <unary _operator> <operand>
+
+- Ret movq %rbp, %rsp
+popq %rbp
+ret
+
+- AllocateStack(int) subq $<int>, %rsp
+
+- Neg negl
+- Not notl
+
+``
+
+Reg(AX) %eax
+Reg(R10) %r10d
+Stack(int) <int>(%rbp)
+Imm(int) $<int>
+
+
+!!!!!!
+``
+
+Because RBP and RSP contain memory addresses, which are 8 bytes, we
+always operate on them using quadword instructions, which have a q suffix.
+The movl instruction in Table 2-7 and the movq instruction in the prologue
+and epilogue are identical apart from the size of their operands.
+
+``
+
+
+Additional Resources::
+
+- 
