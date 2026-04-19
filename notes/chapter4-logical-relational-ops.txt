@@ -1,0 +1,484 @@
+- NOT (!), AND (&&), and OR (||). You’ll also add the
+relational operators: <, >, ==, and so on
+
+-> Each of these
+operators tests some condition, resulting in a value of 1
+if that condition is true and 0 if it’s false.
+
+!- The && and || operators differ from the binary operators we’ve seen so
+far because they short-circuit: if you know the result after the first operand,
+you don’t evaluate the second operand. To support short-circuiting logic,
+we’ll add new instructions to TACKY that let us skip over blocks of code.
+
+
+------
+Short-Circuiting Operators
+-0-----
+
+
+----
+The Lexer
+----
+
+9 new tokens:
+-----
+! An exclamation point, the logical NOT operator
+&& Two ampersands, the logical AND operator
+|| Two vertical bars, the logical OR operator
+== Two equal signs, the “equal to” operator
+!= An exclamation point followed by an equal sign, the “not equal to”
+operator
+< The “less than” operator
+> The “greater than” operator
+<= The “less than or equal to” operator
+>= The “greater than or equal to” operator
+
+
+-----
+The Parser
+-----
+
+AST:
+``
+
+binary_operator = Add | Subtract | Multiply | Divide | Remainder | And | Or
+ | Equal | NotEqual | LessThan | LessOrEqual
+ | GreaterThan | GreaterOrEqual
+
+``
+
+Grammar:
+``
+<binop> ::= "-" | "+" | "*" | "/" | "%" | "&&" | "||"
+ | "==" | "!=" | "<" | "<=" | ">" | ">="
+``
+
+``
+* 50
+/ 50
+% 50
++ 45
+- 45
+< 35
+<= 35
+> 35
+>= 35
+== 30
+!= 30
+&& 10
+|| 5
+
+``
+
+- 
+
+
+-------
+TACKY Generation
+-------
+
+``
+
+<instructions for e1>
+v1 = <result of e1>
+<instructions for e2>
+v2 = <result of e2>
+Binary(LessThan, v1, v2, result)
+
+``
+
+-> To support shortcircuiting operators, we’ll add an unconditional jump instruction, which lets
+us jump to a different point in the program. We’ll also add two conditional
+jump instructions, which jump only when a particular condition is met.
+
+
+------
+Adding Jumps, Copies, and Comparisons to the TACKY IR
+------
+
+``
+program = Program(function_definition)
+function_definition = Function(identifier, instruction* body)
+instruction = Return(val)
+ | Unary(unary_operator, val src, val dst)
+ | Binary(binary_operator, val src1, val src2, val dst)
+ | Copy(val src, val dst)
+ | Jump(identifier target)
+ | JumpIfZero(val condition, identifier target)
+ | JumpIfNotZero(val condition, identifier target)
+ | Label(identifier)
+val = Constant(int) | Var(identifier)
+unary_operator = Complement | Negate | Not
+
+Multiply | Divide | Remainder | Equal | NotEqual
+ | LessThan | LessOrEqual | GreaterThan | GreaterOrEqual
+
+``
+
+``
+Unary(Negate, Constant(1), Var("tmp"))
+Jump("there")
+1 Unary(Negate, Constant(2), Var("tmp"))
+Label("there")
+Return(Var("tmp"))
+``
+
+
+
+
+------
+Converting Short-Circuiting Operators to TACKY
+------
+
+``
+<instructions for e1>
+v1 = <result of e1>
+JumpIfZero(v1, false_label)
+<instructions for e2>
+v2 = <result of e2>
+JumpIfZero(v2, false_label)
+result = 1
+Jump(end)
+Label(false_label)
+
+result = 0
+Label(end)
+
+``
+
+-----
+Generating Labels
+-----
+
+- 
+
+
+-----
+Comparisons and Jumps in Assembly
+-----
+
+- 
+
+---
+Comparisons and Status Flags
+---
+
+!- , we usually can’t directly set RFLAGS. Instead, the CPU updates RFLAGS
+automatically every time it issues an instruction
+
+!- s the name suggests, each
+bit in this register is a flag that reports some fact about the last instruction
+or the status of the CPU
+
+!- ifferent instructions update different flags: the
+add, sub, and cmp instructions update all the flags we’ll talk about in this section, and the mov instruction doesn’t update any of them
+
+!- Whenever I refer to the “last instruction”
+or “last result” while discussing RFLAGS, I mean the last instruction that
+affects the particular flag I’m talking about
+
+- Zero flag (ZF)
+        ZF is set to 1 if the result of the last instruction was 0. It’s set to 0 if the
+        result of the last instruction was nonzero.
+- Sign flag (SF)
+    SF is set to 1 if the most significant bit of the last result was 1. It’s set to 0
+    if the most significant bit of that result was 0. Remember that in two’s
+    complement, the most significant bit of a negative number is always 1,
+    and the most significant bit of a positive number is always 0
+- Overflow flag (OF)
+    OF is set to 1 if the last instruction resulted in a signed integer overflow,
+    and 0 otherwise. An integer overflow occurs when the result of a signed
+    integer operation can’t be represented in the number of bits available.
+    A positive result overflows when it’s larger than the maximum value the
+    type can hold. Suppose we’re operating on 4-bit integers. The largest
+    signed number we can represent is 7, or 0111 in binary. If we add one
+    to it with the add instruction, the result is 1000. If we interpret this as an
+    unsigned integer, its value is 8, but its value is –8 if we interpret it as a
+    two’s complement signed integer. The result of the computation should
+    be positive, but since it overflowed, it appears negative. This computation sets the overflow flag to 1.
+
+---------
+
+!- We also encounter integer overflow in the opposite situation:
+when the result should be negative, but it’s below the smallest possible
+value. For example, in ordinary math, –8 – 1 = –9. But if we use the sub
+instruction to subtract one from the 4-bit two’s complement representation of –8, which is 1000, we end up with 0111, or 7. The overflow flag is
+set to 1 in this case too
+
+
+!- • If a == b, then a - b is 0, so ZF is 1 and SF is 0.
+-> • If a > b, then a - b is a positive number, so both SF and ZF are 0.
+-> If a < b, then a - b is a negative number, so SF is 1 and ZF is 0.
+!- By issuing a cmp instruction and then checking ZF and SF, you can handle every comparison we’re implementing in this chapter
+->  because a - b could overflow, which would flip SF. Let’s consider how that impacts each case:
+    -> PG 79
+
+    -> If a > b, then a - b could overflow when a is positive and b is negative.
+The correct result in this case is positive, but if it overflows, the result
+will be negative. In that case, SF will be 1, and OF will be too
+    -> If a < b, then a - b could overflow when a is negative and b is positive. In
+this case, the correct result is negative, but the actual result will be positive. That means SF will be 0, but OF will be 1.
+
+
+a == b 1 0 0
+a > b, no overflow 0 0 0
+a > b, overflow 0 1 1
+a < b, no overflow 0 0 1
+a < b, overflow 0 1 0
+
+
+
+---------
+UNDEFINED BEHAVIOR ALERT!
+-----------
+
+- If the add and sub instructions can overflow, why didn’t we account for that
+in Chapter 3? We didn’t need to because integer overflow in C is undefined
+behavior, where the standard doesn’t tell you what should happen. Compilers
+are permitted to handle undefined behavior however they want—or not handle
+it at all.
+
+``
+#include <stdio.h>
+int main(void) {
+ for (int i = 2147483646; i > 0; i = i + 1)
+ printf("The number is %d\n", i);
+ 
+``
+
+- What happened? The compiler tried to optimize the program by removing
+conditional checks that always succeed. The initial value of i is positive, and it’s
+updated only in the expression i = i + 1, so the compiler concluded that the condition i > 0 is always true. That’s correct, as long as i doesn’t overflow. It’s incorrect if i does overflow, of course, but that’s undefined behavior, so the compiler
+didn’t have to account for it. It therefore removed the condition entirely, resulting
+in a loop that never terminates
+
+- 
+
+
+-------
+Conditional Set Instructions
+-------
+
+- To implement a relational operator, we first set some flags using the cmp
+instruction, then set the result of the expression based on those flags. We
+perform that second step with a conditional set instruction
+
+- Instruction Meaning Flags
+sete Set byte if a == b ZF set
+setne Set byte if a != b ZF not set
+setg Set byte if a > b ZF not set and SF == OF
+setge Set byte if a ≥ b SF == OF
+setl Set byte if a < b SF != OF
+setle Set byte if a ≤ b ZF set or SF != OF
+
+!!!- Unlike the other instructions we’ve seen so far, conditional set instructions take only 1-byte operands. For example, sete %eax is not a valid instruction, because EAX is a 4-byte register. The instruction sete %al, however,
+is valid; this sets the AL register, the least significant byte of EAX. To conditionally set the whole EAX register to 0 or 1, you need to zero out EAX
+before you set AL, because the conditional set instruction won’t clear its
+upper bytes. For example, if EAX is
+
+- 
+``
+
+movl $2, %edx
+cmpl $1, %edx
+sete %al
+
+`` not valid, must clear 0s!!! PG 123!!
+
+
+-----
+Jump Instructions
+-----
+
+- The jmp assembly instruction takes a label as an argument and performs an
+unconditional jump to that label. Jump assembly instructions manipulate
+another special-purpose register, RIP, which always holds the address of the next instruction to execute (IP stands for instruction pointer)!!!
+
+To execute a
+sequence of instructions, the CPU carries out the fetch-execute cycle:
+1. Fetch an instruction from the memory address in RIP and store it in a
+    special-purpose instruction register. (This register doesn’t have a name
+    because you can’t refer to it in assembly.)
+2.  Increment RIP to point to the next instruction. Instructions in x64
+aren’t all the same length, so the CPU has to check the length of the
+instruction it just fetched and increment RIP by that many bytes.
+3.  Run the instruction in the instruction register
+4. Repeat.
+
+``
+
+ addl $1, %eax
+ jmp foo
+ movl $0, %eax
+foo:
+ ret
+
+``
+
+!-- The machine instruction for movl $0, %eax is 5 bytes long. To jump over it
+and execute the ret instruction instead, jmp needs to increment RIP by an extra
+5 bytes. The assembler and linker therefore convert jmp foo into the machine
+instruction for jmp 5. Then, when the CPU executes this instruction, it:
+1. Fetches the instruction jmp 5 and stores it in the instruction register.
+2. Increments RIP to point to the next instruction, movl $0, %eax.
+3. Executes jmp 5. This adds 5 bytes to RIP so that it points to ret.
+4. Executes jmp 5. This adds 5 bytes to RIP so that it points to ret.
+
+
+-----------------------
+Assembly Generation
+-----------------------
+
+``
+
+program = Program(function_definition)
+function_definition = Function(identifier name, instruction* instructions)
+instruction = Mov(operand src, operand dst)
+ | Unary(unary_operator, operand)
+ | Binary(binary_operator, operand, operand)
+ | Cmp(operand, operand)
+ | Idiv(operand)
+ | Cdq
+ | Jmp(identifier)
+ | JmpCC(cond_code, identifier)
+ | SetCC(cond_code, operand)
+ | Label(identifier)
+ | AllocateStack(int)
+ | Ret
+unary_operator = Neg | Not
+binary_operator = Add | Sub | Mult
+operand = Imm(int) | Reg(reg) | Pseudo(identifier) | Stack(int)
+cond_code = E | NE | G | GE | L | LE
+reg = AX | DX | R10 | R11
+
+``
+
+- JumpIfZero(val, target) -> Cmp(Imm(0), val)
+                            JmpCC(E, target)
+
+
+- Binary(GreaterThan, src1, src2, dst) ->   Cmp(src2, src1)
+                                            Mov(Imm(0), dst)
+                                            SetCC(G, dst)
+
+!- Remember to zero out the destination before the conditional set instruction, since it sets only the lowest byte
+
+!- It’s safe to perform a
+mov right after the cmp instruction because mov doesn’t change RFLAGS
+
+
+!-- One
+potential wrinkle is that SetCC needs a 1-byte operand, but dst is 4 bytes;
+luckily, we can account for this in the code emission pass
+-> If dst is a location
+in memory, SetCC sets the first byte at that location, which is the behavior
+we want.
+
+- Because !x is equivalent to x == 0, we also implement the unary ! operator with a conditional set instruction:
+
+``
+Unary(Not, src, dst)
+``
+
+->
+
+``
+Cmp(Imm(0), src)
+Mov(Imm(0), dst)
+SetCC(E, dst)
+``
+
+
+- PG 127! TABLE
+
+``
+Equal E
+NotEqual NE
+LessThan L
+LessOrEqual LE
+GreaterThan G
+GreaterOrEqual GE
+``
+
+- 
+
+-------------------------------------
+Replacing Pseudoregisters
+-------------------------------------
+
+- Update this pass to replace any pseudoregisters used by the new Cmp and
+SetCC instructions with stack addresses, just like you did for all the other
+instructions.
+
+
+-------------------------------
+Fixing Up the cmp Instruction
+--------------------------------
+
+- cmpl -4(%rbp), -8(%rbp)
+
+``
+movl -4(%rbp), %r10d
+cmpl %r10d, -8(%rbp)
+``
+
+- cmpl %eax, $5
+
+``
+movl $5, %r11d
+cmpl %eax, %r11d
+``
+
+
+-----------------------------
+Code Emission
+-----------------------------
+
+- We’ll avoid conflicts by adding a special local label prefix to our autogenerated labels. The local label prefix is .L on Linux and L on macOS
+
+``
+
+Cmp(operand, operand) cmpl <operand>, <operand>
+Jmp(label) jmp .L<label>
+JmpCC(cond_code, label) j<cond_code> .L<label>
+SetCC(cond_code, operand) set<cond_code> <operand>
+Label(label) .L<label>:
+
+``
+
+Condition code Instruction suffix
+E e
+NE ne
+L l
+LE le
+G g
+GE ge
+
+``
+
+Assembly operand Output
+Reg(AX) 4-byte %eax
+1-byte %al
+Reg(DX) 4-byte %edx
+1-byte %dl
+Reg(R10) 4-byte %r10d
+1-byte %r10b
+Reg(R11) 4-byte %r11d
+1-byte %r11b
+
+``
+
+- Emit the 1-byte names for registers when they appear in SetCC and the
+4-byte names anywhere else.
+
+- 
+
+
+ADDITIONAL RSRCS:
+
+- “With Undefined Behavior, Anything Is Possible” by Raph Levien
+explores some sources of undefined behavior in C and the history
+of how it got into the standard to begin with (https://raphlinus.github.io/
+programming/rust/2018/08/17/undefined-behavior.html).
+
+
