@@ -1,0 +1,452 @@
+- Addition, subtraction, multiplication, division, and the remainder operator. 
+
+!- you’ll see why
+recursive descent parsing doesn’t work well for binary
+expressions. Instead, you’ll use a different technique,
+precedence climbing, which will be easier to build on in
+later chapters
+
+
+------------------------------
+LEXER
+------------------------------
+
++  A plus sign, the operator for addition
+*  An asterisk, the operator for multiplication
+/  A forward slash, the division operator
+%  A percent sign, the remainder operator
+
+
+------------------------------
+PARSER
+------------------------------
+
+``
+program = Program(function_definition)
+function_definition = Function(identifier name, statement body)
+statement = Return(exp)
+exp = Constant(int)
+ | Unary(unary_operator, exp)
+ | Binary(binary_operator, exp, exp)
+unary_operator = Complement | Negate
+binary_operator = Add | Subtract | Multiply | Divide | Remainder
+``
+
+!-  A - token is parsed as either Negate or Subtract, depending
+on where it appears in an expression
+
+- ex: 1 + (2 * 3)
+-> The + operation has two operands: 1 and (2 * 3). To evaluate this
+expression, you calculate 2 * 3 first, then add 1 to the result
+-> !- As a general rule,
+before evaluating an AST node you need to evaluate both of its children. 
+-> This pattern, where you process a node’s children before the node itself, is
+called postorder traversal.
+
+!- The examples we just looked at used parentheses to explicitly group
+nested expressions. Some expressions, like 1 + 2 * 3, don’t parenthesize
+every nested expression. In those cases, we group expressions based on the
+precedence and associativity of the operators. Operators with higher precedence are evaluated first; since * has higher precedence than +, you’d parse
+1 + 2 * 3 as 1 + (2 * 3)
+
+- 
+
+
+------------------------------
+The Trouble with Recursive Descent Parsing
+------------------------------
+
+- A simple grammar rule that doesn’t work for recursive descent parsers: <exp> ::= <int> | <unop> <exp> | "(" <exp> ")" | <exp> <binop> <exp>
+
+- 
+
+--------
+The Adequate Solution: Refactoring the Grammar
+--------
+
+``
+<exp> ::= <term> { ("+" | "-") <term> }
+<term> ::= <factor> { ("*" | "/" | "%") <factor> }
+<factor> ::= <int> | <unop> <factor> | "(" <exp> ")"
+``
+
+
+-------
+The Better Solution: Precedence Climbing
+------
+
+- In precedence climbing, every operator
+has a numeric precedence level, and parse_exp takes a minimum precedence
+level as an argumen
+
+- 
+
+-------
+Mixing Precedence Climbing with Recursive Descent
+-------
+
+- The parse_exp function will
+remove tokens from the input stream and return an AST node, just like the
+recursive descent–based parsing functions, but it will use a different strategy
+to get that result.
+
+``
+
+<program> ::= <function>
+<function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
+<statement> ::= "return" <exp> ";"
+<exp> ::= <factor> | <exp> <binop> <exp>
+<factor> ::= <int> | <unop> <factor> | "(" <exp> ")"
+<unop> ::= "-" | "~"
+<binop> ::= "-" | "+" | "*" | "/" | "%"
+<identifier> ::= ? An identifier token ?
+<int> ::= ? A constant token ?
+
+``
+
+-  Those functions both yield exp AST nodes; <factor>
+and <exp> are distinct symbols in the grammar, but not different types in
+the AST.
+
+``
+
+parse_factor(tokens):
+ next_token = peek(tokens)
+ if next_token is an int:
+ --snip--
+ else if next_token is "~" or "-":
+ operator = parse_unop(tokens)
+ 1 inner_exp = parse_factor(tokens)
+ return Unary(operator, inner_exp)
+ else if next_token == "(":
+ take_token(tokens)
+ 2 inner_exp = parse_exp(tokens)
+ expect(")", tokens)
+ return inner_exp
+ else:
+ fail("Malformed factor")
+
+``
+
+----------
+Making Operators Left-Associative
+----------
+
+``
+
+parse_exp(tokens):
+ 1 left = parse_factor(tokens)
+ next_token = peek(tokens)
+ 2 while next_token is "+" or "-":
+ operator = parse_binop(tokens)
+ 3 right = parse_factor(tokens)
+ 4 left = Binary(operator, left, right)
+ next_token = peek(tokens)
+ return left
+
+``
+
+
+---------
+Dealing with Precedence:
+
+- To generalize: when we parse an expression of the form e1 <op> e2, all the
+operators in e2 should have higher precedence than <op>. We can achieve this
+by tweaking the code from Listing 3-6, which gives us Listing 3-7.
+
+``
+
+parse_exp(tokens, min_prec):
+ left = parse_factor(tokens)
+ next_token = peek(tokens)
+ while next_token is a binary operator and precedence(next_token) >= min_prec:
+ operator = parse_binop(tokens)
+ right = parse_exp(tokens, precedence(next_token) + 1)
+ left = Binary(operator, left, right)
+ next_token = peek(tokens)
+ return left
+
+``
+
+- Operator Precedence
+* 50
+/ 50
+% 50
++ 45
+- 45
+
+
+---------------
+Precedence Climbing in Action
+---------------
+
+ex: 1 * 2 - 3 * (4 + 5)
+
+- 
+
+---------------
+TACKY Generation
+---------------
+
+``
+
+program = Program(function_definition)
+function_definition = Function(identifier, instruction* body)
+instruction = Return(val)
+ | Unary(unary_operator, val src, val dst)
+ | Binary(binary_operator, val src1, val src2, val dst)
+val = Constant(int) | Var(identifier)
+unary_operator = Complement | Negate
+binary_operator = Add | Subtract | Multiply | Divide | Remainder
+
+``
+
+``
+
+it_tacky(e, instructions):
+ match e with
+ | --snip--
+ | Binary(op, e1, e2) ->
+ v1 = emit_tacky(e1, instructions)
+ v2 = emit_tacky(e2, instructions)
+ dst_name = make_temporary()
+ dst = Var(dst_name)
+ tacky_op = convert_binop(op)
+ instructions.append(Binary(tacky_op, v1, v2, dst))
+ return dst
+
+``
+
+- According to the C standard, subexpressions of the same operation are usually unsequenced;
+
+``
+
+#include <stdio.h>
+int main(void) {
+ return printf("Hello, ") + printf("World!");
+}
+
+``
+
+- You could compile this program with a C standard–compliant compiler,
+run it, and get either of these outputs:
+    ``
+    Hello, World!
+    World!Hello,
+    ``
+
+!!-- see the “Order of Evaluation” page on
+cppreference.com, the C/C++ reference wiki (https://en.cppreference.com/w/c/
+language/eval_order).
+
+!!-- If you’re curious about where all this is laid out in
+the C standard itself, see section 5.1.2.3 (which covers the general rules
+for evaluation order and defines the terms unsequenced and indeterminately
+sequenced) and section 6.5, paragraphs 1–3 (which address the evaluation
+order for expression operands in particular).
+
+-- -------------------
+Assembly Generation
+----- - -- ------------
+
+Doing Arithmetic in Assembly:
+- The instructions for addition, subtraction, and multiplication all take the
+form op src, dst, where:
+-> op is an instruction, src is an immediate value, register, or memory address, dst is a register or memory address.
+- As usual, these instructions take an l suffix if their operands are 32 bits and a q suffix if their operands are 64 bits. 
+
+``
+
+addl $2, %eax eax = eax + 2
+subl $2, %eax eax = eax - 2
+imull $2, %eax eax = eax * 2
+
+``
+
+!-  subl a, b computes b - a, not a - b.
+
+- We use idiv to implement the division and remainder operations
+- In its 32-bit form, idiv gets the other value
+it needs, the dividend, from the EDX and EAX registers, which it treats as
+a single 64-bit value
+- his operand can’t be an immediate value. In its 32-bit form, idiv gets the other value
+it needs, the dividend, from the EDX and EAX registers, which it treats as
+a single 64-bit value
+-> It gets the most significant 32 bits from EDX and the
+least significant 32 bits from EAX
+-> Unlike the other arithmetic instructions,
+idiv produces two results: the quotient and the remainder. It stores the quotient in EAX and the remainder in EDX
+-> (The 64-bit version of idiv, written
+as idivq, uses RDX and RAX as the dividend instead of EDX and EAX.))
+
+To cal div:
+1. To calculate a / b with idiv, we need to take a—which will be either a
+32-bit immediate value or a 32-bit value stored in memory—and turn it into
+a 64-bit value spanning both EDX and EAX
+2. Whenever we need to convert a signed integer to a wider format, we use an operation called sign extension. we use an operation called sign extension.
+This operation fills the upper 32 bits of the new 64-bit value with the sign
+bit of the original 32-bit value.
+3.  The cdq instruction does exactly what we want: it sign extends the value
+from EAX into EDX. If the number in EAX is positive, this instruction
+sets EDX to all zeros.
+
+``
+movl $2, -4(%rbp)
+movl $9, %eax
+cdq
+idivl -4(%rbp)
+
+``
+
+
+---------------
+Converting Binary Operations to Assembly
+----------------
+
+``
+
+program = Program(function_definition)
+function_definition = Function(identifier name, instruction* instructions)
+instruction = Mov(operand src, operand dst)
+ | Unary(unary_operator, operand)
+ | Binary(binary_operator, operand, operand)
+ | Idiv(operand)
+ | Cdq
+ | AllocateStack(int)
+ | Ret
+unary_operator = Neg | Not
+binary_operator = Add | Sub | Mult
+operand = Imm(int) | Reg(reg) | Pseudo(identifier) | Stack(int)
+reg = AX | DX | R10 | R11
+
+``
+
+- Binary(op, src1, src2, dst) -> Mov(src1, dst)
+                                 Binary(op, src2, dst)
+
+- Binary(Divide, src1, src2, dst)-> Mov(src1, Reg(AX))
+                                    Cdq
+                                    Idiv(src2)
+                                    Mov(Reg(AX), dst)
+
+- Binary(Remainder, src1, src2, dst) -> Mov(src1, Reg(AX))
+                                        Cdq
+                                        Idiv(src2)
+                                        Mov(Reg(DX), dst)
+
+- Program(function_definition) Program(function_definition)
+Function(name, instructions) Function(name, instructions)
+
+- PG 103
+
+- Add Add
+Subtract Sub
+Multiply Mult
+
+- 
+
+------
+Replacing Pseudoregisters
+------
+
+-  When you see a pseudoregister in a Mov, Unary, Binary, or Idiv instruction, replace it with the corresponding stack address. If the pseudoregister
+hasn’t been assigned to a stack address yet, assign it to the next available
+4-byte address.
+
+- -------- -- - - -
+Fixing Up the idiv, add, sub, and imul Instructions
+- - - - ----- - - - -- --- -
+
+- idivl $3 -> movl $3, %r10 idivl %r10d
+- addl -4(%rbp), -8(%rbp) -> movl -4(%rbp), %r10d
+                             addl %r10d, -8(%rbp)
+
+!- The imul instruction can’t use a memory address as its destination,
+regardless of its source operand. To fix an instruction’s destination operand, we use the R11 register instead of R10
+-> So, to fix imul, we load the, destination into R11, multiply it by the source operand, and then store the
+result back to the destination address
+
+- imull $3, -4(%rbp) -> movl -4(%rbp), %r11d
+                        imull $3, %r11d
+                        movl %r11d, -4(%rbp)
+- 
+
+
+------
+Code Emission
+------ 
+
+``
+
+Function(name, instructions) .globl <name>
+                                <name>:
+                                pushq %rbp
+                                movq %rsp, %rbp
+                                <instructions>
+
+``
+
+Mov(src, dst) movl <src>, <dst>
+
+``
+
+Ret movq %rbp, %rsp
+popq %rbp
+ret
+
+``
+
+``
+Unary(unary_operator, operand) <unary_operator> <operand>
+``
+
+``
+Binary(binary_operator, src, dst) <binary _operator> <src>, <dst>`
+
+``
+
+``
+Idiv(operand) idivl <operand>
+``
+
+``
+Cdq cdq
+``
+
+``
+AllocateStack(int) subq $<int>, %rsp
+``
+
+``
+Add addl
+Sub subl
+Mult imull
+``
+
+``
+Reg(AX) %eax
+Reg(DX) %edx
+Reg(R10) %r10d
+Reg(R11) %r11d
+Stack(int) <int>(%rbp)
+Imm(int) $<int>
+``
+
+
+---------------
+Extra Credit: Bitwise Operators
+-------------
+Now that you’ve learned how to compile binary operators, you can implement the bitwise binary operators on your own. These include bitwise AND
+(&), OR (|), XOR (^), left shift (<<), and right shift (>>)
+
+
+Additional Resources:
+
+- “Parsing Expressions by Precedence Climbing” by Eli Bendersky
+is a solid overview of the precedence climbing algorithm (https://eli
+.thegreenplace.net/2012/08/02/parsing-expressions-by-precedence-climbing).
+The precedence climbing code in Listing 3-7 is loosely adapted from
+this blog post; it also inspired the presentation of the example in
+“Precedence Climbing in Action” on page 55
+
+- 
