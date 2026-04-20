@@ -1,0 +1,40 @@
+program = Program(function_definition)
+function_definition = Function(identifier, 1 instruction* body)
+instruction = Return(val) | Unary(unary_operator, val src, val dst)
+val = Constant(int) | Var(identifier)
+unary_operator = Complement | Negate
+
+
+``
+
+Return(Constant(3)) Return(Constant(3))
+Return(Unary(Complement, Constant(2))) Unary(Complement, Constant(2), Var("tmp.0"))
+Return(Var("tmp.0"))
+Return(Unary(Negate,
+ Unary(Complement,
+ Unary(Negate, Constant(8)))))
+Unary(Negate, Constant(8), Var("tmp.0"))
+Unary(Complement, Var("tmp.0"), Var("tmp.1"))
+Unary(Negate, Var("tmp.1"), Var("tmp.2"))
+Return(Var("tmp.2"))
+
+``
+
+
+Example:
+
+``
+
+emit_tacky(e, instructions):
+ match e with
+ 1 | Constant(c) ->
+ return 2 Constant(c)
+ | Unary(op, inner) ->
+ src = emit_tacky(inner, instructions)
+ dst_name = make_temporary()
+ dst = Var(dst_name)
+ tacky_op = convert_unop(op)
+ instructions.append(Unary(tacky_op, src, dst))
+ return dst
+
+``

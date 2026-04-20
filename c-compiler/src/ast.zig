@@ -13,10 +13,13 @@ pub const Tree = struct {
     funs: std.ArrayList(Function) = .empty,
     id: i32 = 0,
 
+    exprStorage: std.ArrayList(Expr) = .empty,
+
     pub fn init(allocator: std.mem.Allocator) Tree {
         return .{
             .allocator = allocator,
             .funs = .empty,
+            .exprStorage = .empty,
             .id = 0,
         };
     }
@@ -37,6 +40,17 @@ pub const Tree = struct {
 
     pub fn appendFunction(self: *Tree, fun: Function) !void {
         try self.funs.append(self.allocator, fun);
+    }
+
+    pub fn appendExpr(self: *Tree, expr: Expr) !void {
+        try self.exprStorage.append(self.allocator, expr);
+    }
+
+    pub fn getLastExpr(self: *Tree) !*Expr {
+        if (self.exprStorage.items.len == 0) {
+            return error.AstErrorExprStorageZero;
+        }
+        return &self.exprStorage.items[self.exprStorage.items.len - 1];
     }
 };
 
@@ -62,9 +76,45 @@ pub const ReturnStatement = struct {
 // Expressions
 pub const Expr = union(enum) {
     Int: i64,
+    UnaryOp: UnaryOperand,
 
     pub fn prettyPrint(self: *Expr) void {
-        std.debug.print("EXPR VALUE: {any}", .{self.Int});
+        switch (self) {
+            .Int => {
+                std.debug.print("EXPR VALUE: {any}", .{self.Int});
+            },
+            .UnaryOp => {
+                self.UnaryOp.prettyPrint();
+            },
+        }
+    }
+};
+
+// Unary OPS
+pub const UnaryOperand = struct {
+    operator: UnaryOperator,
+    expr: *Expr,
+
+    pub fn prettyPrint(self: *UnaryOperand) void {
+        _ = self;
+    }
+};
+
+pub const UnaryOperator = union(enum) {
+    Complement: u8, // ~
+    Negate: u8, // -
+    Decrement: u8, // -- (later)
+
+    pub fn toStr(self: *UnaryOperator) []const u8 {
+        return switch (self) {
+            .Complement => "~",
+            .Negate => "-",
+            .Decrement => "--",
+        };
+    }
+
+    pub fn prettyPrint(self: *UnaryOperator) void {
+        std.debug.print("UNARY OP: {s}\n", .{self.toStr()});
     }
 };
 
@@ -79,6 +129,7 @@ pub const Function = struct {
     }
 };
 
+// TESTS
 const testing = std.testing;
 
 fn makeReturnFunction(name: []const u8, value: i64) Function {

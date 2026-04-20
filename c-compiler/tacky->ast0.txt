@@ -1,0 +1,40 @@
+``
+TACKY top-level construct Assembly top-level construct
+Program(function_definition) Program(function_definition)
+Function(name, instructions) Function(name, instructions)
+``
+
+``
+TACKY instruction Assembly instructions
+Return(val) Mov(val, Reg(AX))
+Ret
+Unary(unary_operator, src, dst) Mov(src, dst)
+Unary(unary_operator, dst)
+``
+
+``
+Complement Not
+Negate Neg
+
+``
+Constant(int) Imm(int)
+Var(identifier) Pseudo(identifier)
+
+-> e’re also not using any Stack operands; we’ll replace
+every Pseudo operand with a Stack operand in the next compiler pass
+
+-> we replace the first temporary variable we see with Stack(-4), the
+next with Stack(-8), and so on
+
+-> You’ll need to maintain a map
+from identifiers to offsets as you go so you can replace each pseudoregister
+with the same address on the stack every time it appears
+
+``
+Mov(Imm(2), Pseudo("a"))
+Unary(Neg, Pseudo("a"))
+``
+
+-> 
+
+

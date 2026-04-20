@@ -8,10 +8,17 @@ const Function = trees.Function;
 const Statement = trees.Statement;
 const ReturnStatement = trees.ReturnStatement;
 const Expr = trees.Expr;
+const UnaryOperand = trees.UnaryOperand;
+const UnaryOperator = trees.UnaryOp;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
 
+// exp = Constant(int) | Unary(unary_operator, exp)
+// unary_operator = Complement | Negate
+
+// Grammar: <exp> ::= <int> | <unop> <exp> | "(" <exp> ")"
+// <unop> ::= "-" | "~"
 pub const Parser = struct {
     allocator: std.mem.Allocator,
     tokens: []const Token,
@@ -82,8 +89,67 @@ pub const Parser = struct {
 
     // <exp> ::= <int>
     pub fn parseExpression(self: *Parser) !Expr {
-        try self.expect(TokenType.CONSTANT);
-        return Expr{ .Int = try self.parseInteger() };
+        const nextToken = self.peekCurrentToken();
+        switch (nextToken.?.tokenType) {
+            .Constant => {
+                return Expr{ .Int = try self.parseInteger() };
+            },
+            '-' => {
+                const operator = try self.parseUnaryOp();
+                const innerExp = try self.parseExpression();
+
+                try self.ast.appendExpr(innerExp);
+                const currExprPointer: *Expr = try self.ast.getLastExpr();
+                return Expr{
+                    .UnaryOperand = UnaryOperand{
+                        .operator = operator,
+                        .exp = currExprPointer,
+                    },
+                };
+            },
+            '~' => {
+                const operator = try self.parseUnaryOp();
+                const innerExp = try self.parseExpression();
+
+                try self.ast.appendExpr(innerExp);
+                const currExprPointer: *Expr = try self.ast.getLastExpr();
+                return Expr{
+                    .UnaryOperand = UnaryOperand{
+                        .operator = operator,
+                        .exp = currExprPointer,
+                    },
+                };
+            },
+            '(' => {
+                self.advance();
+                const innerExp = try self.parseExpression();
+                try self.expect(TokenType.CLOSE_PARENTH);
+                return innerExp;
+            },
+            else => {
+                return error.ParserMailFormedExpression;
+            },
+        }
+    }
+
+    pub fn parseUnaryOp(self: *Parser) !UnaryOperator {
+        const op = self.peekCurrentToken();
+
+        switch (op.?.tokenType) {
+            .COMPLEMENT_OP => {
+                return UnaryOperator{
+                    .Complement = '~',
+                };
+            },
+            .NEGATE_OP => {
+                return UnaryOperator{
+                    .Negate = '-',
+                };
+            },
+            else => {
+                return error.ParserErrorDuringUnaryOperatorParsing;
+            },
+        }
     }
 
     pub fn parseInteger(self: *Parser) !i64 {
@@ -112,6 +178,14 @@ pub const Parser = struct {
     pub fn expectAndAdvance(self: *Parser, tokenType: TokenType) !void {
         try self.expect(tokenType);
         self.advance();
+    }
+
+    pub fn expectOptional(self: *Parser, tokenType: TokenType) ?Token {
+        const actual = self.peekCurrentToken();
+        if (actual.?.tokenType == tokenType) {
+            return actual;
+        }
+        return null;
     }
 
     pub fn expect(self: *Parser, tokenType: TokenType) !void {

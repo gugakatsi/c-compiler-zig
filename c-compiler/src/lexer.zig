@@ -94,6 +94,13 @@ pub const Lexer = struct {
                     };
                 },
                 '=' => self.equalsFamily(),
+                // UNARY OPS
+                '~' => {
+                    try self.complementOp();
+                },
+                '-' => {
+                    try self.negateOpFamily();
+                },
                 else => {
                     std.debug.print("[LEXER ERROR] invalid char: '{c}'\n", .{c});
                     return error.LexerInvalidCharacterInCode;
@@ -113,6 +120,10 @@ pub const Lexer = struct {
         const idx = self.inputCursor + n;
         if (idx >= self.inputContent.len) return null;
         return self.inputContent[idx];
+    }
+
+    pub fn takeToken(self: *Lexer) u8 {
+        return self.inputContent[self.inputCursor];
     }
 
     pub fn advance(self: *Lexer) void {
@@ -229,6 +240,31 @@ pub const Lexer = struct {
             .word = self.inputContent[start..self.inputCursor],
         };
     }
+
+    // Unary OPS
+    pub fn complementOp(self: *Lexer) !void {
+        const token = self.takeToken();
+        try self.tokens.append(self.allocator, .{
+            .tokenType = .COMPLEMENT_OP,
+            .word = token,
+        });
+        self.advance();
+    }
+
+    pub fn negateOpFamily(self: *Lexer) !void {
+        if (self.peekN(1)) |nextTok| {
+            if (nextTok == '-') return error.LexerDecrementOpNotSupportedCurrently;
+        }
+
+        try self.tokens.append(self.allocator, .{
+            .tokenType = .NEGATION_OP,
+            .word = self.takeToken(),
+        });
+    }
+
+    // Binary OPS
+
+    // Logical and relational OPS
 
     pub fn nextToken(self: *Lexer) ?Token {
         if (self.tokenCursor >= self.tokens.items.len) return null;

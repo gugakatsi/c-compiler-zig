@@ -10,6 +10,12 @@ pub const TOKENS = enum {
     RETURN_KEYW,
     VOID_KEYW,
 
+    // UNARY OPS
+    COMPLEMENT_OP,
+    NEGATION_OP,
+    DECREMENT_OP,
+
+    // LOGICAL AND RELATIONAL
     LOGICAL_EQUALS,
     EQUALS,
     NOT_EQUALS,
