@@ -9,7 +9,7 @@ const Statement = trees.Statement;
 const ReturnStatement = trees.ReturnStatement;
 const Expr = trees.Expr;
 const UnaryOperand = trees.UnaryOperand;
-const UnaryOperator = trees.UnaryOp;
+const UnaryOperator = trees.UnaryOperator;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -94,7 +94,7 @@ pub const Tacky = struct {
             .globalTempVarRegistry = TempVarRegistry{},
             .instructions = std.ArrayList(TackyInstr).empty,
             .ast = tree,
-            .tackyProgram = null,
+            .tackyProgramOutput = null, // not .tackyProgram
         };
     }
 
@@ -120,7 +120,7 @@ pub const Tacky = struct {
     pub fn getInstructions(self: *Tacky, stmt: Statement) !void {
         switch (stmt) {
             .Return => |ret_stmt| {
-                const dst = self.exprToTackyInstrs(ret_stmt.returnValue);
+                const dst = try self.exprToTackyInstrs(ret_stmt.returnValue);
                 try self.instructions.append(self.allocator, .{
                     .Return = .{ .val = dst },
                 });
@@ -135,13 +135,13 @@ pub const Tacky = struct {
                     .Constant = int,
                 };
             },
-            .UnaryOperand => |unaryOperand| {
-                const src = try self.exprToTackyInstrs(unaryOperand.expr.*);
+            .UnaryOp => {
+                const src = try self.exprToTackyInstrs(expr.UnaryOp.expr.*);
                 const dstName = try self.globalTempVarRegistry.getTempVarName(self.allocator);
                 const dst = TackyVal{ .Var = TackyTempVar{
                     .name = dstName,
                 } };
-                const tackyOp = try self.convertUnaryOperator(unaryOperand.operator);
+                const tackyOp = try self.convertUnaryOperator(expr.UnaryOp.operator);
                 try self.instructions.append(self.allocator, .{
                     .Unary = .{
                         .operator = tackyOp,
@@ -157,13 +157,13 @@ pub const Tacky = struct {
     pub fn convertUnaryOperator(self: *Tacky, operator: UnaryOperator) !TackyUnaryOperator {
         _ = self;
         switch (operator) {
-            .Complement => {
+            .COMPLEMENT => {
                 return TackyUnaryOperator.COMPLEMENT;
             },
-            .Negate => {
+            .NEGATE => {
                 return TackyUnaryOperator.NEGATE;
             },
-            .Decrement => {
+            .DECREMENT => {
                 return error.TackyErrorNoDecrementOperatorSupported;
             },
         }
