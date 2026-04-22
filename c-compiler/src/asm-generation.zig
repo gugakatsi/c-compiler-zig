@@ -1,5 +1,17 @@
 const std = @import("std");
+
+const tacky = @import("./tacky.zig");
 const trees = @import("./ast.zig");
+
+const TackyProgram = tacky.TackyProgram;
+const TackyFunction = tacky.TackyFunction;
+const TackyInstr = tacky.TackyInstr;
+const TackyVal = tacky.TackyVal;
+const TackyConst = tacky.TackyConstant;
+const TackyTempVar = tacky.TackyTempVar;
+const TackyUnaryOp = tacky.TackyUnaryOp;
+const TackyReturn = tacky.TackyReturn;
+const TackyUnaryOperator = tacky.TackyUnaryOperator;
 
 const Tree = trees.Tree;
 const Statement = trees.Statement;
@@ -27,6 +39,17 @@ pub const AsmInstruction = union(enum) {
     }
 };
 
+pub const AsmUnary = struct {
+    operator: AsmUnaryOperator,
+    operand: Operand,
+};
+
+pub const AllocateStack = struct {
+    Int: i64,
+};
+
+pub const AsmUnaryOperator = enum { NEG, NOT };
+
 pub const AsmMoveInstr = struct {
     from: Operand,
     to: Operand,
@@ -52,6 +75,8 @@ pub const ReturnInstr = struct {
 pub const Operand = union(enum) {
     Register: Register,
     Imm: i64,
+    Pseudo: PseudoRegister,
+    Stack: StackRegister,
 
     pub fn toStr(self: *const Operand, buf: []u8) ![]const u8 {
         return switch (self.*) {
@@ -61,27 +86,40 @@ pub const Operand = union(enum) {
     }
 };
 
+pub const PseudoRegister = struct {
+    identifier: []const u8,
+};
+
+pub const StackRegister = struct {
+    Int: i64,
+};
+
 pub const Register = enum {
+    AX,
+    R10,
     eax,
 
     pub fn toStr(self: Register) []const u8 {
         return switch (self) {
             .eax => "%eax",
+            .R10 => "R10",
+            .AX => "AX",
         };
     }
 };
 
 pub const AsmGeneration = struct {
     allocator: std.mem.Allocator,
+
     instructions: std.ArrayList(AsmInstruction) = .empty,
-    ast: *const Tree,
+    tackyProgram: *const TackyProgram,
     programOutput: ?AsmProgram = null,
 
-    pub fn init(allocator: std.mem.Allocator, ast: *const Tree) AsmGeneration {
+    pub fn init(allocator: std.mem.Allocator, tackyProgram: *const TackyProgram) AsmGeneration {
         return .{
             .allocator = allocator,
             .instructions = .empty,
-            .ast = ast,
+            .tackyProgram = tackyProgram,
             .programOutput = null,
         };
     }
