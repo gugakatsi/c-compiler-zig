@@ -1,10 +1,4 @@
 const std = @import("std");
-const trees = @import("./ast.zig");
-
-const Tree = trees.Tree;
-const Statement = trees.Statement;
-const ReturnStatement = trees.ReturnStatement;
-const Expr = trees.Expr;
 
 const asmGen = @import("./asm-generation.zig");
 const AsmProgram = asmGen.AsmProgram;
@@ -44,9 +38,10 @@ pub const CodeEmission = struct {
     pub fn writeFunction(self: *CodeEmission, fun: AsmFunction) !void {
         const w = self.asmCode.writer(self.allocator);
 
-        // macOS x86_64 style
         try w.print(".globl _{s}\n", .{fun.name});
         try w.print("_{s}:\n", .{fun.name});
+        try w.writeAll("    pushq %rbp\n");
+        try w.writeAll("    movq %rsp, %rbp\n");
 
         for (fun.instructions) |instr| {
             try self.writeInstr(instr);
@@ -56,6 +51,8 @@ pub const CodeEmission = struct {
     pub fn writeInstr(self: *CodeEmission, instr: AsmInstruction) !void {
         switch (instr) {
             .Move => |mov| try self.writeMovInstr(mov),
+            .Unary => |unary| try self.writeUnaryInstr(unary),
+            .AllocateStack => |allocStack| try self.writeAllocStack(allocStack),
             .Ret => |ret| try self.writeRetInstr(ret),
         }
     }
@@ -69,9 +66,36 @@ pub const CodeEmission = struct {
         try w.print("    {s}\n", .{line});
     }
 
+    pub fn writeUnaryInstr(self: *CodeEmission, unary: asmGen.AsmUnary) !void {
+        const w = self.asmCode.writer(self.allocator);
+
+        var buf: [64]u8 = undefined;
+        const operand_str = try unary.operand.toStr(&buf);
+
+        try w.print("    {s} {s}\n", .{
+            self.convertUnaryOperator(unary.operator),
+            operand_str,
+        });
+    }
+
+    pub fn writeAllocStack(self: *CodeEmission, stack: asmGen.AllocateStack) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print("    subq ${d}, %rsp\n", .{stack.bytes});
+    }
+
     pub fn writeRetInstr(self: *CodeEmission, ret: asmGen.ReturnInstr) !void {
         _ = ret;
         const w = self.asmCode.writer(self.allocator);
+        try w.writeAll("    movq %rbp, %rsp\n");
+        try w.writeAll("    popq %rbp\n");
         try w.writeAll("    ret\n");
+    }
+
+    pub fn convertUnaryOperator(self: *CodeEmission, operator: asmGen.AsmUnaryOperator) []const u8 {
+        _ = self;
+        return switch (operator) {
+            .NOT => "notl",
+            .NEG => "negl",
+        };
     }
 };
