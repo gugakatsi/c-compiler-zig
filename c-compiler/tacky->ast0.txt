@@ -26,11 +26,11 @@ every Pseudo operand with a Stack operand in the next compiler pass
 -> we replace the first temporary variable we see with Stack(-4), the
 next with Stack(-8), and so on
 
--> You’ll need to maintain a map
+!!!!!!!!!!!!-> You’ll need to maintain a map
 from identifiers to offsets as you go so you can replace each pseudoregister
 with the same address on the stack every time it appears
 
-``
+`` 
 Mov(Imm(2), Pseudo("a"))
 Unary(Neg, Pseudo("a"))
 ``

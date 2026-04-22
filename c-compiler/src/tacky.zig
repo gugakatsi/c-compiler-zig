@@ -41,8 +41,6 @@ pub const TackyVal = union(enum) {
     Var: TackyTempVar,
 };
 
-pub const TackyConstant = struct {};
-
 pub const TackyTempVar = struct {
     name: []const u8,
 };

@@ -1,22 +1,15 @@
 const std = @import("std");
 
 const tacky = @import("./tacky.zig");
-const trees = @import("./ast.zig");
 
 const TackyProgram = tacky.TackyProgram;
 const TackyFunction = tacky.TackyFunction;
 const TackyInstr = tacky.TackyInstr;
 const TackyVal = tacky.TackyVal;
-const TackyConst = tacky.TackyConstant;
 const TackyTempVar = tacky.TackyTempVar;
 const TackyUnaryOp = tacky.TackyUnaryOp;
 const TackyReturn = tacky.TackyReturn;
 const TackyUnaryOperator = tacky.TackyUnaryOperator;
-
-const Tree = trees.Tree;
-const Statement = trees.Statement;
-const ReturnStatement = trees.ReturnStatement;
-const Expr = trees.Expr;
 
 pub const AsmProgram = struct {
     function: AsmFunction,
@@ -29,11 +22,15 @@ pub const AsmFunction = struct {
 
 pub const AsmInstruction = union(enum) {
     Move: AsmMoveInstr,
+    Unary: AsmUnary,
+    AllocateStack: AllocateStack,
     Ret: ReturnInstr,
 
     pub fn toStr(self: *const AsmInstruction, buf: []u8) ![]const u8 {
         return switch (self.*) {
             .Move => |m| m.toStr(buf),
+            .Unary => |u| u.toStr(buf),
+            .AllocateStack => |a| a.toStr(buf),
             .Ret => |r| r.toStr(),
         };
     }
@@ -42,13 +39,37 @@ pub const AsmInstruction = union(enum) {
 pub const AsmUnary = struct {
     operator: AsmUnaryOperator,
     operand: Operand,
+
+    pub fn toStr(self: *const AsmUnary, buf: []u8) ![]const u8 {
+        var op_buf: [32]u8 = undefined;
+        const operand_str = try self.operand.toStr(&op_buf);
+
+        return std.fmt.bufPrint(buf, "{s} {s}", .{
+            self.operator.toStr(),
+            operand_str,
+        });
+    }
 };
 
 pub const AllocateStack = struct {
-    Int: i64,
+    bytes: i64,
+
+    pub fn toStr(self: *const AllocateStack, buf: []u8) ![]const u8 {
+        return std.fmt.bufPrint(buf, "subq ${d}, %rsp", .{self.bytes});
+    }
 };
 
-pub const AsmUnaryOperator = enum { NEG, NOT };
+pub const AsmUnaryOperator = enum {
+    NEG,
+    NOT,
+
+    pub fn toStr(self: AsmUnaryOperator) []const u8 {
+        return switch (self) {
+            .NEG => "negl",
+            .NOT => "notl",
+        };
+    }
+};
 
 pub const AsmMoveInstr = struct {
     from: Operand,
@@ -61,7 +82,7 @@ pub const AsmMoveInstr = struct {
         const from_str = try self.from.toStr(&from_buf);
         const to_str = try self.to.toStr(&to_buf);
 
-        return std.fmt.bufPrint(buf, "mov {s}, {s}", .{ from_str, to_str });
+        return std.fmt.bufPrint(buf, "movl {s}, {s}", .{ from_str, to_str });
     }
 };
 
@@ -76,35 +97,70 @@ pub const Operand = union(enum) {
     Register: Register,
     Imm: i64,
     Pseudo: PseudoRegister,
-    Stack: StackRegister,
+    Stack: StackSlot,
 
     pub fn toStr(self: *const Operand, buf: []u8) ![]const u8 {
         return switch (self.*) {
             .Register => |reg| reg.toStr(),
             .Imm => |value| std.fmt.bufPrint(buf, "${d}", .{value}),
+            .Pseudo => |pseudo| pseudo.toStr(),
+            .Stack => |stack| stack.toStr(buf),
         };
     }
 };
 
 pub const PseudoRegister = struct {
     identifier: []const u8,
+
+    pub fn toStr(self: PseudoRegister) []const u8 {
+        return self.identifier;
+    }
 };
 
-pub const StackRegister = struct {
-    Int: i64,
+pub const StackSlot = struct {
+    offset: i64,
+
+    pub fn toStr(self: StackSlot, buf: []u8) ![]const u8 {
+        return std.fmt.bufPrint(buf, "{d}(%rbp)", .{self.offset});
+    }
 };
 
 pub const Register = enum {
     AX,
     R10,
-    eax,
 
     pub fn toStr(self: Register) []const u8 {
         return switch (self) {
-            .eax => "%eax",
-            .R10 => "R10",
-            .AX => "AX",
+            .AX => "%eax",
+            .R10 => "%r10d",
         };
+    }
+};
+
+// program = Program(function_definition)
+// function_definition = Function(identifier name, instruction* instructions)
+// instruction = Mov(operand src, operand dst)
+//   | Unary(unary_operator, operand)
+//   | AllocateStack(int)
+//   | Ret
+// unary_operator = Neg | Not
+// operand = Imm(int) | Reg(reg) | Pseudo(identifier) | Stack(int)
+// reg = AX | R10
+
+pub const PseudoRegistry = struct {
+    current_offset: i64 = 0,
+
+    pub fn nextOffset(self: *PseudoRegistry) i64 {
+        self.current_offset -= 4;
+        return self.current_offset;
+    }
+
+    pub fn resetOffset(self: *PseudoRegistry) void {
+        self.current_offset = 0;
+    }
+
+    pub fn stackBytesNeeded(self: *PseudoRegistry) i64 {
+        return -self.current_offset;
     }
 };
 
@@ -112,6 +168,11 @@ pub const AsmGeneration = struct {
     allocator: std.mem.Allocator,
 
     instructions: std.ArrayList(AsmInstruction) = .empty,
+    compiledPassedInstrs: std.ArrayList(AsmInstruction) = .empty,
+
+    pseudoIdRegistry: PseudoRegistry = .{},
+    pseudoIdentifiersMap: std.StringHashMap(StackSlot),
+
     tackyProgram: *const TackyProgram,
     programOutput: ?AsmProgram = null,
 
@@ -119,6 +180,9 @@ pub const AsmGeneration = struct {
         return .{
             .allocator = allocator,
             .instructions = .empty,
+            .compiledPassedInstrs = .empty,
+            .pseudoIdentifiersMap = std.StringHashMap(StackSlot).init(allocator),
+            .pseudoIdRegistry = .{},
             .tackyProgram = tackyProgram,
             .programOutput = null,
         };
@@ -126,6 +190,8 @@ pub const AsmGeneration = struct {
 
     pub fn deinit(self: *AsmGeneration) void {
         self.instructions.deinit(self.allocator);
+        self.compiledPassedInstrs.deinit(self.allocator);
+        self.pseudoIdentifiersMap.deinit();
 
         if (self.programOutput) |program| {
             self.allocator.free(program.function.instructions);
@@ -133,181 +199,187 @@ pub const AsmGeneration = struct {
     }
 
     pub fn build(self: *AsmGeneration) !void {
-        const rootFun = self.ast.rootFun;
+        const rootFun = self.tackyProgram.function;
 
-        try self.genStatement(rootFun.body);
+        try self.genInstructions(rootFun.body);
+        try self.compilerPass();
 
-        const instrs = try self.instructions.toOwnedSlice(self.allocator);
+        const instrs = try self.compiledPassedInstrs.toOwnedSlice(self.allocator);
 
         self.programOutput = .{
             .function = .{
-                .name = rootFun.name,
+                .name = rootFun.identifier,
                 .instructions = instrs,
             },
         };
     }
 
-    fn genStatement(self: *AsmGeneration, stmt: Statement) !void {
-        switch (stmt) {
-            .Return => |ret_stmt| {
-                try self.genExpr(ret_stmt.returnValue);
-                try self.instructions.append(self.allocator, .{
-                    .Ret = .{},
-                });
+    pub fn genInstructions(self: *AsmGeneration, tackyInstrs: []const TackyInstr) !void {
+        for (tackyInstrs) |instr| {
+            switch (instr) {
+                .Return => |ret| try self.genReturn(ret),
+                .Unary => |unary| try self.genUnary(unary),
+            }
+        }
+    }
+
+    // Mov(val, Reg(AX))
+    // Ret
+    pub fn genReturn(self: *AsmGeneration, ret: TackyReturn) !void {
+        const fromOperand = self.convertOperand(ret.val);
+
+        try self.instructions.append(self.allocator, .{
+            .Move = .{
+                .from = fromOperand,
+                .to = .{ .Register = .AX },
+            },
+        });
+
+        try self.instructions.append(self.allocator, .{
+            .Ret = .{},
+        });
+    }
+
+    // Mov(src, dst)
+    // Unary(unary_operator, dst)
+    pub fn genUnary(self: *AsmGeneration, unary: TackyUnaryOp) !void {
+        const op = self.convertUnaryOperator(unary.operator);
+        const src = self.convertOperand(unary.src);
+        const dst = self.convertOperand(unary.dst);
+
+        try self.instructions.append(self.allocator, .{
+            .Move = .{
+                .from = src,
+                .to = dst,
+            },
+        });
+
+        try self.instructions.append(self.allocator, .{
+            .Unary = .{
+                .operator = op,
+                .operand = dst,
+            },
+        });
+    }
+
+    pub fn convertOperand(self: *AsmGeneration, val: TackyVal) Operand {
+        _ = self;
+        return switch (val) {
+            .Constant => |value| .{ .Imm = value },
+            .Var => |value| .{
+                .Pseudo = .{
+                    .identifier = value.name,
+                },
+            },
+        };
+    }
+
+    pub fn convertUnaryOperator(self: *AsmGeneration, unaryOperator: TackyUnaryOperator) AsmUnaryOperator {
+        _ = self;
+        return switch (unaryOperator) {
+            .NEGATE => .NEG,
+            .COMPLEMENT => .NOT,
+        };
+    }
+
+    pub fn compilerPass(self: *AsmGeneration) !void {
+        self.compiledPassedInstrs.clearRetainingCapacity();
+
+        const stack_instr_index = self.compiledPassedInstrs.items.len;
+        try self.compiledPassedInstrs.append(self.allocator, .{
+            .AllocateStack = .{ .bytes = 0 },
+        });
+
+        for (self.instructions.items) |asmInstr| {
+            const fixedPseudo = try self.fixPseudoRegisters(asmInstr);
+            try self.fixInvalidMoveInstr(fixedPseudo);
+        }
+
+        self.compiledPassedInstrs.items[stack_instr_index] = .{
+            .AllocateStack = .{
+                .bytes = self.pseudoIdRegistry.stackBytesNeeded(),
+            },
+        };
+    }
+
+    pub fn fixInvalidMoveInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
+        switch (instr) {
+            .Move => |moveInstr| {
+                const from_is_stack = switch (moveInstr.from) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                const to_is_stack = switch (moveInstr.to) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                if (from_is_stack and to_is_stack) {
+                    try self.compiledPassedInstrs.append(self.allocator, .{
+                        .Move = .{
+                            .from = moveInstr.from,
+                            .to = .{ .Register = .R10 },
+                        },
+                    });
+
+                    try self.compiledPassedInstrs.append(self.allocator, .{
+                        .Move = .{
+                            .from = .{ .Register = .R10 },
+                            .to = moveInstr.to,
+                        },
+                    });
+                } else {
+                    try self.compiledPassedInstrs.append(self.allocator, instr);
+                }
+            },
+            else => {
+                try self.compiledPassedInstrs.append(self.allocator, instr);
             },
         }
     }
 
-    fn genExpr(self: *AsmGeneration, expr: Expr) !void {
-        switch (expr) {
-            .Int => |value| {
-                try self.instructions.append(self.allocator, .{
-                    .Move = .{
-                        .from = .{ .Imm = value },
-                        .to = .{ .Register = .eax },
-                    },
-                });
+    pub fn fixPseudoRegisters(self: *AsmGeneration, instr: AsmInstruction) !AsmInstruction {
+        return switch (instr) {
+            .Move => |moveInstr| .{
+                .Move = .{
+                    .from = try self.fixOperandPseudo(moveInstr.from),
+                    .to = try self.fixOperandPseudo(moveInstr.to),
+                },
             },
+            .Unary => |unaryInstr| .{
+                .Unary = .{
+                    .operator = unaryInstr.operator,
+                    .operand = try self.fixOperandPseudo(unaryInstr.operand),
+                },
+            },
+            else => instr,
+        };
+    }
+
+    fn fixOperandPseudo(self: *AsmGeneration, operand: Operand) !Operand {
+        return switch (operand) {
+            .Pseudo => |pseudo| .{
+                .Stack = try self.getOrCreateStackForIdentifier(pseudo.identifier),
+            },
+            else => operand,
+        };
+    }
+
+    pub fn getIdentifier(self: *AsmGeneration, id: []const u8) ?StackSlot {
+        return self.pseudoIdentifiersMap.get(id);
+    }
+
+    pub fn getOrCreateStackForIdentifier(self: *AsmGeneration, id: []const u8) !StackSlot {
+        if (self.pseudoIdentifiersMap.get(id)) |slot| {
+            return slot;
         }
+
+        const s = StackSlot{
+            .offset = self.pseudoIdRegistry.nextOffset(),
+        };
+
+        try self.pseudoIdentifiersMap.put(id, s);
+        return s;
     }
 };
-
-const testing = std.testing;
-
-fn makeReturnAst(allocator: std.mem.Allocator, fun_name: []const u8, value: i64) !Tree {
-    var tree = Tree.init(allocator);
-
-    const fun = trees.Function{
-        .name = fun_name,
-        .body = .{
-            .Return = .{
-                .returnValue = .{ .Int = value },
-            },
-        },
-    };
-
-    tree.rootFun = fun;
-    try tree.appendFunction(fun);
-
-    return tree;
-}
-
-test "Register toStr" {
-    try testing.expectEqualStrings("%eax", Register.eax.toStr());
-}
-
-test "Operand register toStr" {
-    var buf: [32]u8 = undefined;
-    const op = Operand{ .Register = .eax };
-
-    const s = try op.toStr(&buf);
-    try testing.expectEqualStrings("%eax", s);
-}
-
-test "Operand immediate toStr" {
-    var buf: [32]u8 = undefined;
-    const op = Operand{ .Imm = 42 };
-
-    const s = try op.toStr(&buf);
-    try testing.expectEqualStrings("$42", s);
-}
-
-test "ReturnInstr toStr" {
-    const ret = ReturnInstr{};
-    try testing.expectEqualStrings("ret", ret.toStr());
-}
-
-test "AsmMoveInstr toStr" {
-    var buf: [64]u8 = undefined;
-
-    const mov = AsmMoveInstr{
-        .from = .{ .Imm = 7 },
-        .to = .{ .Register = .eax },
-    };
-
-    const s = try mov.toStr(&buf);
-    try testing.expectEqualStrings("mov $7, %eax", s);
-}
-
-test "AsmInstruction Move toStr" {
-    var buf: [64]u8 = undefined;
-
-    const instr = AsmInstruction{
-        .Move = .{
-            .from = .{ .Imm = 9 },
-            .to = .{ .Register = .eax },
-        },
-    };
-
-    const s = try instr.toStr(&buf);
-    try testing.expectEqualStrings("mov $9, %eax", s);
-}
-
-test "AsmInstruction Ret toStr" {
-    var buf: [64]u8 = undefined;
-
-    const instr = AsmInstruction{
-        .Ret = .{},
-    };
-
-    const s = try instr.toStr(&buf);
-    try testing.expectEqualStrings("ret", s);
-}
-
-test "build generates mov and ret for return constant" {
-    var tree = try makeReturnAst(testing.allocator, "main", 2);
-    defer tree.deinit();
-
-    var gen = AsmGeneration.init(testing.allocator, &tree);
-    defer gen.deinit();
-
-    try gen.build();
-
-    try testing.expect(gen.programOutput != null);
-
-    const program = gen.programOutput.?;
-    try testing.expectEqualStrings("main", program.function.name);
-    try testing.expectEqual(@as(usize, 2), program.function.instructions.len);
-
-    switch (program.function.instructions[0]) {
-        .Move => |mov| {
-            switch (mov.from) {
-                .Imm => |value| try testing.expectEqual(@as(i64, 2), value),
-                else => return error.ExpectedImmediateOperand,
-            }
-
-            switch (mov.to) {
-                .Register => |reg| try testing.expectEqual(Register.eax, reg),
-                else => return error.ExpectedRegisterOperand,
-            }
-        },
-        else => return error.ExpectedMoveInstruction,
-    }
-
-    switch (program.function.instructions[1]) {
-        .Ret => {},
-        else => return error.ExpectedRetInstruction,
-    }
-}
-
-test "build generates correct instruction strings" {
-    var tree = try makeReturnAst(testing.allocator, "main", 123);
-    defer tree.deinit();
-
-    var gen = AsmGeneration.init(testing.allocator, &tree);
-    defer gen.deinit();
-
-    try gen.build();
-
-    const program = gen.programOutput.?;
-    try testing.expectEqual(@as(usize, 2), program.function.instructions.len);
-
-    var buf1: [64]u8 = undefined;
-    var buf2: [64]u8 = undefined;
-
-    const s1 = try program.function.instructions[0].toStr(&buf1);
-    const s2 = try program.function.instructions[1].toStr(&buf2);
-
-    try testing.expectEqualStrings("mov $123, %eax", s1);
-    try testing.expectEqualStrings("ret", s2);
-}
