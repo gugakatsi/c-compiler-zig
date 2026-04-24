@@ -7,11 +7,12 @@ pub const ReceivedCompilerCommand = union(enum) {
 
 pub const CompilerProdCmd = struct {
     fileNames: [][]const u8,
-    exeName: []const u8,
+    out: []const u8,
 };
 
 pub const CompilerTestCmd = struct {
     srcType: TEST_SRC_TYPE,
+    path: []const u8,
     outFileName: ?[]const u8,
     outputExes: bool = false,
     exeOutputDir: ?[]const u8,
@@ -43,33 +44,96 @@ pub const CompilerDriver = struct {
     pub fn execProdCommand(self: *CompilerDriver) void {}
 };
 
+// run --compiler file(s) (currently only 1 file support)
+// run --test (folder|file) (folder|file) file|folderPath (1 only currently)
 pub const CompilerArgsParser = struct {
-    args: [][:0]u8,
+    args: []const []const u8,
     argsCursor: usize = 0,
 
-    pub fn init(
-        args: [][:0]u8,
-    ) CompilerArgsParser {
-        return .{ .args = args, .argsCursor = 0 };
+    pub fn init(args: []const []const u8) CompilerArgsParser {
+        return .{ .args = args };
     }
 
-    pub fn deinit(self: *CompilerArgsParser) void {
-        _ = self;
+    pub fn parse(self: *CompilerArgsParser) !ReceivedCompilerCommand {
+        const arg = try self.peekArgs();
+
+        if (std.mem.eql(u8, arg, "compiler")) {
+            self.advanceArgs();
+
+            return .{ .prodCmd = try self.parseCompilerCmd() };
+        } else if (std.mem.eql(u8, arg, "test")) {
+            self.advanceArgs();
+
+            return .{ .testCmd = try self.parseTestCompilerCmd() };
+        }
+
+        return error.NoSuchCommand;
     }
 
-    pub fn parse(self: *CompilerArgsParser) !ReceivedCompilerCommand {}
+    pub fn parseCompilerCmd(self: *CompilerArgsParser) !CompilerProdCmd {
+        const file = try self.peekArgs();
 
-    pub fn parseCompilerCmd(self: *CompilerArgsParser) !CompilerProdCmd {}
+        self.advanceArgs();
 
-    pub fn parseTestCompilerCmd(self: *CompilerArgsParser) !CompilerTestCmd {}
+        const out = try self.peekArgs();
 
-    pub fn parseTestFolderVariant(self: *CompilerArgsParser) !CompilerTestCmd {}
+        self.advanceArgs();
 
-    pub fn parseTestFileVariant(self: *CompilerArgsParser) !CompilerTestCmd {}
+        return .{
+            .fileNames = &[_][]const u8{file},
 
-    pub fn peekArgs(self: *CompilerArgsParser) []const u8 {}
+            .out = out,
+        };
+    }
 
-    pub fn advanceArgs(self: *CompilerArgsParser) !void {}
+    pub fn parseTestCompilerCmd(self: *CompilerArgsParser) !CompilerTestCmd {
+        const kind = try self.peekArgs();
+
+        self.advanceArgs();
+
+        if (std.mem.eql(u8, kind, "file")) {
+            return try self.parseTestFileVariant();
+        } else if (std.mem.eql(u8, kind, "folder")) {
+            return try self.parseTestFolderVariant();
+        }
+
+        return error.InvalidTestType;
+    }
+
+    pub fn parseTestFolderVariant(self: *CompilerArgsParser) !CompilerTestCmd {
+        const dir = try self.peekArgs();
+
+        self.advanceArgs();
+
+        return .{
+            .srcType = .FOLDER,
+
+            .path = dir,
+        };
+    }
+
+    pub fn parseTestFileVariant(self: *CompilerArgsParser) !CompilerTestCmd {
+        const filePath = try self.peekArgs();
+
+        self.advanceArgs();
+
+        return .{
+            .srcType = .FILE,
+
+            .path = filePath,
+        };
+    }
+
+    pub fn peekArgs(self: *CompilerArgsParser) ![]const u8 {
+        if (self.argsCursor >= self.args.len)
+            return error.NoMoreArgs;
+
+        return self.args[self.argsCursor];
+    }
+
+    pub fn advanceArgs(self: *CompilerArgsParser) void {
+        self.argsCursor += 1;
+    }
 };
 
 pub const CompilerProdRunner = struct {
