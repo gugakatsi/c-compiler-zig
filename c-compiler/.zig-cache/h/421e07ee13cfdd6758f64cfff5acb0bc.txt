@@ -1,6 +1,6 @@
 0
 15678 152706462 1760154801000000000 f0bdf7a0d76753ffab1319907ec69cf1 1 compiler/test_runner.zig
-10412 10524097 1776357568369302951 cf92f049704646bdb21ce0c88e12a33e 0 src/lexer-test-0.zig
+6204 10524097 1777211641985470788 ee75e0956e4fc1bbc23fed25e36308bd 0 src/lexer-test-0.zig
 22376 152725651 1760154801000000000 2d968f90418b6afe5ba91eaa2e18ba71 1 ubsan_rt.zig
 11083 152706764 1760154801000000000 3c8016eb348fede9a19b94ec4869d8a6 1 compiler_rt.zig
 7957 152725580 1760154801000000000 0ebbb46b337b65e85e7d177cfc93d2ca 1 std/std.zig
@@ -834,8 +834,8 @@
 419 152725479 1760154801000000000 ed7dfc04a5d0c4f0853edb5414ce981e 1 std/os/linux/bpf/btf_ext.zig
 24293 152725480 1760154801000000000 0c7d3ee9ea8e698a843ee6039fd161c4 1 std/os/linux/bpf/helpers.zig
 3221 152725227 1760154801000000000 fda67b74062c7f535bb0a6d0f1fe74fb 1 std/crypto/codecs/asn1/der/ArrayListReverse.zig
-10412 10524097 1776357568369302951 cf92f049704646bdb21ce0c88e12a33e 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/lexer-test-0.zig
-7140 10519448 1776357519097110127 8111b7bd9ed2c600afce91c29a095f15 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/lexer.zig
-6075 10519451 1776352367492598810 85e14acc48c0e4fb7885f1ccff348c25 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/tokens.zig
+6204 10524097 1777211641985470788 ee75e0956e4fc1bbc23fed25e36308bd 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/lexer-test-0.zig
+7914 10519448 1777212433461268743 2afcf86f9a8309733075602d27166a94 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/lexer.zig
+6177 10519451 1776689415636324015 1bdccbf2b604378bb55bb13bd6e01501 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/tokens.zig
 1212 10522002 1776352541764664940 de9f5798ccd00b9ec8c7106162040145 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/fs-helper.zig
 85445 10522306 1776177889861664850 4952588c464cac9480c67ee62a0e7ed9 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/mvzr.zig

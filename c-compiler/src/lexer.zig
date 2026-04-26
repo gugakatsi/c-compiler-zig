@@ -95,12 +95,8 @@ pub const Lexer = struct {
                 },
                 '=' => self.equalsFamily(),
                 // UNARY OPS
-                '~' => {
-                    try self.complementOp();
-                },
-                '-' => {
-                    try self.negateOpFamily();
-                },
+                '~' => self.complementOp(),
+                '-' => try self.negateOpFamily(),
                 else => {
                     std.debug.print("[LEXER ERROR] invalid char: '{c}'\n", .{c});
                     return error.LexerInvalidCharacterInCode;
@@ -242,24 +238,26 @@ pub const Lexer = struct {
     }
 
     // Unary OPS
-    pub fn complementOp(self: *Lexer) !void {
-        const token = self.takeToken();
-        try self.tokens.append(self.allocator, .{
-            .tokenType = .COMPLEMENT_OP,
-            .word = token,
-        });
+    pub fn complementOp(self: *Lexer) Token {
         self.advance();
+
+        return .{
+            .tokenType = .COMPLEMENT_OP,
+            .word = "~",
+        };
     }
 
-    pub fn negateOpFamily(self: *Lexer) !void {
+    pub fn negateOpFamily(self: *Lexer) !Token {
         if (self.peekN(1)) |nextTok| {
             if (nextTok == '-') return error.LexerDecrementOpNotSupportedCurrently;
         }
 
-        try self.tokens.append(self.allocator, .{
+        self.advance();
+
+        return .{
             .tokenType = .NEGATION_OP,
-            .word = self.takeToken(),
-        });
+            .word = "-",
+        };
     }
 
     // Binary OPS

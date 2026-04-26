@@ -97,6 +97,9 @@ pub const Tacky = struct {
     }
 
     pub fn deinit(self: *Tacky) void {
+        if (self.tackyProgramOutput) |program| {
+            self.allocator.free(program.function.body);
+        }
         self.instructions.deinit(self.allocator);
     }
 

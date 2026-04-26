@@ -1,0 +1,232 @@
+const std = @import("std");
+
+const Lexer = @import("./lexer.zig").Lexer;
+const Parser = @import("./parser.zig").Parser;
+const Tacky = @import("./tacky.zig").Tacky;
+const AsmGeneration = @import("./asm-generation.zig").AsmGeneration;
+const CodeEmission = @import("./code-emission.zig").CodeEmission;
+
+const trees = @import("./ast.zig");
+const Tree = trees.Tree;
+const Tokens = @import("./tokens.zig").TOKENS;
+const TackyProgram = @import("./tacky.zig").TackyProgram;
+const Program = @import("./asm-generation.zig");
+
+const CompilerResults = @import("./compiler-driver-ds.zig").CompilerResults;
+
+pub const AssembledCompiler = struct {
+    allocator: std.mem.Allocator,
+
+    lexer: ?Lexer = null,
+    parser: ?Parser = null,
+    tacky: ?Tacky = null,
+    asmGeneration: ?AsmGeneration = null,
+    codeGen: ?CodeEmission = null,
+
+    inputFileName: []const u8,
+    outputFileName: []const u8,
+
+    results: ?CompilerResults = null,
+
+    pub fn init(
+        allocator: std.mem.Allocator,
+        inputFileName: []const u8,
+        outputFileName: []const u8,
+    ) AssembledCompiler {
+        return .{
+            .allocator = allocator,
+            .inputFileName = inputFileName,
+            .outputFileName = outputFileName,
+        };
+    }
+
+    pub fn deinit(self: *AssembledCompiler) void {
+        if (self.codeGen) |*x| x.deinit();
+        if (self.asmGeneration) |*x| x.deinit();
+        if (self.tacky) |*x| x.deinit();
+        if (self.parser) |*x| x.deinit();
+        if (self.lexer) |*x| x.deinit();
+    }
+
+    pub fn executeViaStr(self: *AssembledCompiler) ![]const u8 {
+        self.lexer = try Lexer.init(self.allocator, self.inputFileName, self.outputFileName);
+        try self.lexer.?.tokenize();
+
+        if (self.lexer.?.tokens.items.len == 0) {
+            return error.AssembledCompilerErrorZeroTokens;
+        }
+
+        self.parser = Parser.init(self.allocator, self.lexer.?.tokens.items);
+        try self.parser.?.parse();
+
+        self.tacky = Tacky.init(self.allocator, self.parser.?.ast);
+        try self.tacky.?.convertToTacky();
+
+        const tacky_program = &(self.tacky.?.tackyProgramOutput orelse {
+            return error.AssembledCompilerErrorNoTackyOutput;
+        });
+
+        self.asmGeneration = AsmGeneration.init(self.allocator, tacky_program);
+        try self.asmGeneration.?.build();
+
+        const asm_program = self.asmGeneration.?.programOutput orelse {
+            return error.AssembledCompilerErrorNoAsmOutput;
+        };
+
+        self.codeGen = CodeEmission.init(self.allocator, asm_program);
+        try self.codeGen.?.buildCode();
+
+        // store results
+        if (self.tacky.?.tackyProgramOutput) |*tackyProgram| {
+            if (self.asmGeneration.?.programOutput) |*asmProgram| {
+                self.results = .{
+                    .tokens = self.lexer.?.tokens.items,
+                    .ast = &self.parser.?.ast,
+                    .tackyProgram = tackyProgram,
+                    .asmProgram = asmProgram,
+                    .code = self.codeGen.?.toStr(),
+                };
+            } else return error.AssembledCompilerErrorNoAsmOutput;
+        } else return error.AssembledCompilerErrorNoTackyOutput;
+
+        return self.codeGen.?.toStr();
+    }
+};
+
+// TESTS
+const testing = std.testing;
+
+fn writeTempFile(
+    tmp: *testing.TmpDir,
+    name: []const u8,
+    content: []const u8,
+) ![]const u8 {
+    try tmp.dir.writeFile(.{
+        .sub_path = name,
+        .data = content,
+    });
+
+    return try tmp.dir.realpathAlloc(testing.allocator, name);
+}
+
+test "AssembledCompiler compiles simple return constant to asm string" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const input_path = try writeTempFile(
+        &tmp,
+        "main.c",
+        "int main(void) { return 123; }",
+    );
+    defer testing.allocator.free(input_path);
+
+    var compiler = AssembledCompiler.init(
+        testing.allocator,
+        input_path,
+        "out.s",
+    );
+    defer compiler.deinit();
+
+    const code = try compiler.executeViaStr();
+
+    try testing.expect(std.mem.indexOf(u8, code, ".globl _main") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "_main:") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "movl $123, %eax") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "ret") != null);
+}
+
+test "AssembledCompiler stores results after successful compile" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const input_path = try writeTempFile(
+        &tmp,
+        "main.c",
+        "int main(void) { return 7; }",
+    );
+    defer testing.allocator.free(input_path);
+
+    var compiler = AssembledCompiler.init(
+        testing.allocator,
+        input_path,
+        "out.s",
+    );
+    defer compiler.deinit();
+
+    _ = try compiler.executeViaStr();
+
+    const results = compiler.results orelse return error.ExpectedCompilerResults;
+
+    try testing.expect(results.tokens.len > 0);
+    try testing.expectEqualStrings("main", results.tackyProgram.function.identifier);
+    try testing.expectEqualStrings("main", results.asmProgram.function.name);
+    try testing.expect(std.mem.indexOf(u8, results.code, "movl $7, %eax") != null);
+}
+
+test "AssembledCompiler rejects empty file" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const input_path = try writeTempFile(&tmp, "empty.c", "");
+    defer testing.allocator.free(input_path);
+
+    var compiler = AssembledCompiler.init(
+        testing.allocator,
+        input_path,
+        "out.s",
+    );
+    defer compiler.deinit();
+
+    try testing.expectError(
+        error.AssembledCompilerErrorZeroTokens,
+        compiler.executeViaStr(),
+    );
+}
+
+test "AssembledCompiler rejects malformed program" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const input_path = try writeTempFile(
+        &tmp,
+        "bad.c",
+        "int main(void) { return ; }",
+    );
+    defer testing.allocator.free(input_path);
+
+    var compiler = AssembledCompiler.init(
+        testing.allocator,
+        input_path,
+        "out.s",
+    );
+    defer compiler.deinit();
+
+    try testing.expectError(
+        error.ParserMailFormedExpression,
+        compiler.executeViaStr(),
+    );
+}
+
+test "AssembledCompiler compiles unary negation" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const input_path = try writeTempFile(
+        &tmp,
+        "neg.c",
+        "int main(void) { return -5; }",
+    );
+    defer testing.allocator.free(input_path);
+
+    var compiler = AssembledCompiler.init(
+        testing.allocator,
+        input_path,
+        "out.s",
+    );
+    defer compiler.deinit();
+
+    const code = try compiler.executeViaStr();
+
+    try testing.expect(std.mem.indexOf(u8, code, "negl") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "movl $5") != null);
+}
