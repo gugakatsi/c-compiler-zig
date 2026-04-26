@@ -33,27 +33,54 @@ pub const CompilerTestCmd = struct {
 pub const TEST_SRC_TYPE = enum { FOLDER, FILE };
 
 pub const CompilerDriver = struct {
+    allocator: std.mem.Allocator,
     commandParser: CompilerArgsParser,
-    prodRunner: CompilerProdRunner,
-    testRunner: CompilerTester,
 
-    pub fn init(parser: CompilerArgsParser, prod: CompilerProdRunner, tester: CompilerTester) CompilerDriver {
-        return .{ .commandParser = parser, .prodRunner = prod, .testRunner = tester };
+    pub fn init(
+        allocator: std.mem.Allocator,
+        parser: CompilerArgsParser,
+    ) CompilerDriver {
+        return .{
+            .allocator = allocator,
+            .commandParser = parser,
+        };
     }
 
     pub fn deinit(self: *CompilerDriver) void {
         self.commandParser.deinit();
-        self.prodRunner.deinit();
-        self.testRunner.deinit();
     }
 
-    pub fn processArgs(self: *CompilerDriver) void {}
+    pub fn executeCommand(self: *CompilerDriver) !void {
+        const cmd = try self.commandParser.parse();
 
-    pub fn parseArgs(self: *CompilerDriver) void {}
+        switch (cmd) {
+            .prodCmd => |prod| try self.execProdCommand(prod),
+            .testCmd => |test_cmd| try self.execTestCommand(test_cmd),
+        }
+    }
 
-    pub fn execTestCommand(self: *CompilerDriver) void {}
+    fn execProdCommand(self: *CompilerDriver, cmd: CompilerProdCmd) !void {
+        var compiler = AssembledCompiler.init(
+            self.allocator,
+            cmd.fileNames[0],
+            cmd.out,
+        );
+        defer compiler.deinit();
 
-    pub fn execProdCommand(self: *CompilerDriver) void {}
+        var runner = CompilerProdRunner.init(compiler, cmd);
+        try runner.exec();
+
+        // Do not call runner.deinit() if compiler already deferred above.
+        // Better: let runner own compiler, then:
+        // defer runner.deinit();
+    }
+
+    fn execTestCommand(self: *CompilerDriver, cmd: CompilerTestCmd) !void {
+        var tester = CompilerTester.init(self.allocator, cmd);
+        defer tester.deinit();
+
+        try tester.exec();
+    }
 };
 
 // run --compiler file(s) (currently only 1 file support)
