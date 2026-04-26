@@ -254,23 +254,85 @@ pub const CompilerProdRunner = struct {
 };
 
 pub const CompilerTester = struct {
-    compiler: AssembledCompiler,
+    allocator: std.mem.Allocator,
+    results: std.ArrayList(CompilerResults),
     cmd: CompilerTestCmd,
 
-    pub fn init(compiler: AssembledCompiler, cmd: CompilerTestCmd) CompilerTestCmd {
+    pub fn init(
+        allocator: std.mem.Allocator,
+        cmd: CompilerTestCmd,
+    ) CompilerTester {
         return .{
-            .compiler = compiler,
+            .allocator = allocator,
+            .results = .empty,
             .cmd = cmd,
         };
     }
 
     pub fn deinit(self: *CompilerTester) void {
-        self.compiler.deinit();
+        self.results.deinit(self.allocator);
     }
 
-    pub fn exec(self: *CompilerTester, command: CompilerTestCmd) !void {
-        _ = self;
-        _ = command;
+    pub fn exec(self: *CompilerTester) !void {
+        switch (self.cmd.srcType) {
+            .FOLDER => try self.execFolder(self.cmd.path),
+            .FILE => try self.execFile(self.cmd.path),
+        }
+    }
+
+    fn execFolder(self: *CompilerTester, dir_path: []const u8) !void {
+        const file_paths = try CFileHelper.getFileNamesFromDir(
+            self.allocator,
+            dir_path,
+        );
+
+        defer {
+            for (file_paths) |p| self.allocator.free(p);
+            self.allocator.free(file_paths);
+        }
+
+        try CFileHelper.deleteDirIfExists("test-compiler-out");
+        try CFileHelper.createDir("test-compiler-out");
+
+        for (file_paths, 0..) |path, i| {
+            const out_path = try std.fmt.allocPrint(
+                self.allocator,
+                "test-compiler-out/test-{d}.s",
+                .{i},
+            );
+            defer self.allocator.free(out_path);
+
+            try self.execOne(path, out_path);
+        }
+    }
+
+    fn execFile(self: *CompilerTester, file_path: []const u8) !void {
+        try CFileHelper.deleteDirIfExists("test-compiler-out");
+        try CFileHelper.createDir("test-compiler-out");
+
+        try self.execOne(file_path, "test-compiler-out/out.s");
+    }
+
+    fn execOne(
+        self: *CompilerTester,
+        input_path: []const u8,
+        output_path: []const u8,
+    ) !void {
+        var compiler = AssembledCompiler.init(
+            self.allocator,
+            input_path,
+            output_path,
+        );
+        defer compiler.deinit();
+
+        const asm_code = try compiler.executeViaStr();
+        try CFileHelper.saveDataInFile(asm_code, output_path);
+
+        const result = compiler.results orelse {
+            return error.AssembledCompilerNoResultsError;
+        };
+
+        try self.results.append(self.allocator, result);
     }
 };
 
@@ -306,6 +368,10 @@ pub const CFileHelper = struct {
             error.PathAlreadyExists => {},
             else => return err,
         };
+    }
+
+    pub fn deleteDirIfExists(path: []const u8) !void {
+        try std.fs.cwd().deleteTree(path);
     }
 
     pub fn deleteDir(path: []const u8) !void {
