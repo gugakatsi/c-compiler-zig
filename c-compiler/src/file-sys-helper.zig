@@ -5,8 +5,8 @@ pub const CFileHelper = struct {
         allocator: std.mem.Allocator,
         path: []const u8,
     ) ![][]const u8 {
-        var list = std.ArrayList([]const u8).init(allocator);
-        defer list.deinit();
+        var list: std.ArrayList([]const u8) = .empty;
+        defer list.deinit(allocator);
 
         var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
         defer dir.close();
@@ -21,10 +21,10 @@ pub const CFileHelper = struct {
                 entry.name,
             });
 
-            try list.append(full); // keep it, DO NOT free here
+            try list.append(allocator, full); // keep it, DO NOT free here
         }
 
-        return try list.toOwnedSlice();
+        return try list.toOwnedSlice(allocator);
     }
 
     pub fn createDir(path: []const u8) !void {

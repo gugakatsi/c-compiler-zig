@@ -59,12 +59,16 @@ pub const AssembledCompiler = struct {
         self.parser = Parser.init(self.allocator, self.lexer.?.tokens.items);
         try self.parser.?.parse();
 
+        std.debug.print("TOKENS:\n{any}\n", .{self.lexer.?.tokens.items});
+
         self.tacky = Tacky.init(self.allocator, self.parser.?.ast);
         try self.tacky.?.convertToTacky();
 
         const tacky_program = &(self.tacky.?.tackyProgramOutput orelse {
             return error.AssembledCompilerErrorNoTackyOutput;
         });
+
+        // std.debug.print("CODE:\n{any}\n", .{tacky_program});
 
         self.asmGeneration = AsmGeneration.init(self.allocator, tacky_program);
         try self.asmGeneration.?.build();
@@ -226,6 +230,8 @@ test "AssembledCompiler compiles unary negation" {
     defer compiler.deinit();
 
     const code = try compiler.executeViaStr();
+
+    std.debug.print("\nCODE:\n{s}\n", .{code});
 
     try testing.expect(std.mem.indexOf(u8, code, "negl") != null);
     try testing.expect(std.mem.indexOf(u8, code, "movl $5") != null);

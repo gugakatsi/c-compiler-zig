@@ -836,6 +836,6 @@
 3221 152725227 1760154801000000000 fda67b74062c7f535bb0a6d0f1fe74fb 1 std/crypto/codecs/asn1/der/ArrayListReverse.zig
 8022 10527796 1776707996133450437 77bccf652d463e47e408c4eac7b73c67 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/parser-test-0.zig
 6177 10519451 1776689415636324015 1bdccbf2b604378bb55bb13bd6e01501 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/tokens.zig
-12132 10519447 1776708420680590215 72216fda23ef36539cc6882283030bb4 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/parser.zig
+6305 10519447 1777284543740022535 7b03a7e0551f5226a5bd072720f45867 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/parser.zig
 85445 10522306 1776177889861664850 4952588c464cac9480c67ee62a0e7ed9 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/mvzr.zig
 7003 10519453 1776708378202070196 75b2510e6c9c8a47fc660cbea3bf0168 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/ast.zig

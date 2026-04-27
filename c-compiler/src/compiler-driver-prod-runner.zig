@@ -109,36 +109,39 @@ test "CompilerProdRunner writes emitted assembly to output file" {
     try testing.expect(std.mem.indexOf(u8, output, "ret") != null);
 }
 
-// test "CompilerProdRunner returns parser error for malformed source" {
-//     var tmp = testing.tmpDir(.{});
-//     defer tmp.cleanup();
+test "CompilerProdRunner returns parser error for malformed source" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
 
-//     const input_path = try writeTempFile(
-//         &tmp,
-//         "bad.c",
-//         "int main(void) { return ; }",
-//     );
-//     defer testing.allocator.free(input_path);
+    const input_path = try writeTempFile(
+        &tmp,
+        "bad.c",
+        "int main(void) { return ; }",
+    );
+    defer testing.allocator.free(input_path);
 
-//     const output_path = try tmp.dir.realpathAlloc(testing.allocator, "bad_out.s");
-//     defer testing.allocator.free(output_path);
+    const output_path = try std.fs.path.join(testing.allocator, &.{
+        std.fs.path.dirname(input_path).?,
+        "bad_out.s",
+    });
+    defer testing.allocator.free(output_path);
 
-//     const compiler = AssembledCompiler.init(
-//         testing.allocator,
-//         input_path,
-//         output_path,
-//     );
+    const compiler = AssembledCompiler.init(
+        testing.allocator,
+        input_path,
+        output_path,
+    );
 
-//     const cmd = CompilerProdCmd{
-//         .fileName = input_path,
-//         .out = output_path,
-//     };
+    const cmd = CompilerProdCmd{
+        .fileNames = &[_][]const u8{input_path},
+        .out = output_path,
+    };
 
-//     var runner = CompilerProdRunner.init(compiler, cmd);
-//     defer runner.deinit();
+    var runner = CompilerProdRunner.init(compiler, cmd);
+    defer runner.deinit();
 
-//     try testing.expectError(
-//         error.ParserMailFormedExpression,
-//         runner.exec(),
-//     );
-// }
+    try testing.expectError(
+        error.ParserMailFormedExpression,
+        runner.exec(),
+    );
+}

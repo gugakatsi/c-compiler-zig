@@ -96,10 +96,25 @@ pub const Tacky = struct {
         };
     }
 
+    fn freeVal(self: *Tacky, val: TackyVal) void {
+        switch (val) {
+            .Var => |v| self.allocator.free(v.name),
+            else => {},
+        }
+    }
+
     pub fn deinit(self: *Tacky) void {
         if (self.tackyProgramOutput) |program| {
+            for (program.function.body) |instr| {
+                switch (instr) {
+                    .Unary => |u| self.freeVal(u.dst),
+                    else => {},
+                }
+            }
+
             self.allocator.free(program.function.body);
         }
+
         self.instructions.deinit(self.allocator);
     }
 

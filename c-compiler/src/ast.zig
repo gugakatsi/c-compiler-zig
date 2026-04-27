@@ -25,6 +25,7 @@ pub const Tree = struct {
     }
 
     pub fn deinit(self: *Tree) void {
+        self.exprStorage.deinit(self.allocator);
         self.funs.deinit(self.allocator);
     }
 

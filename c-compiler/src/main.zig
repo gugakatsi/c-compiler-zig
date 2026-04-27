@@ -1,46 +1,38 @@
 const std = @import("std");
 
-const mvzr = @import("./mvzr.zig");
+const CommandParser = @import("./compiler-driver-parser.zig").CompilerArgsParser;
+const CompilerDriver = @import("./compiler-driver.zig").CompilerDriver;
 
 pub fn main() !void {
-    // Prints to stderr, ignoring potential errors.
     std.debug.print("C COMPILER IN ZIG.\n", .{});
 
-    const args = try std.process.argsAlloc(std.heap.page_allocator);
-    defer std.process.argsFree(std.heap.page_allocator, args);
+    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    defer {
+        const status = gpa.deinit();
+        if (status == .leak) {
+            std.debug.print("Memory leak detected!\n", .{});
+        }
+    }
+
+    const allocator = gpa.allocator();
+
+    const args = try std.process.argsAlloc(allocator);
+    defer std.process.argsFree(allocator, args);
+
     for (args, 0..) |arg, i| {
-        std.debug.print("ARGS: {}: {s}\n", .{ i, arg });
+        std.debug.print("ARGS: {d}: {s}\n", .{ i, arg });
     }
 
     if (args.len < 2) {
-        std.debug.print("Usage: --chapter [foldername] --stage [lex|parse|codegen] or --compile filename]\n", .{});
+        std.debug.print("Usage: compiler <input.c> <out.s> | test <file|folder> <path>\n", .{});
         return;
     }
 
-    if (std.mem.eql(u8, args[1], "chapter")) {
-        try testMode(args);
-    } else if (std.mem.eql(u8, args[1], "compile")) {
-        try compileMode(args);
-    } else {
-        std.debug.print("[ZIG COMPILER CLI ERROR] invalid args {any}", .{args});
-        return error.CliInvalidCliArgs;
-    }
-}
+    // Skip executable name.
+    const commandParser = CommandParser.init(args[1..]);
 
-pub fn testMode(args: [][:0]u8) !void {
-    if (args.len != 3) {
-        return error.CliInvalidNumberOfArgs;
-    }
+    const compilerDriver = CompilerDriver.init(allocator, commandParser);
+    defer compilerDriver.deinit();
 
-    // const testsFolderName = args[2];
-    // var stage = "lex";
-
-    // if (args.len == 5) {
-    //     stage = args[4];
-    // }
-}
-
-pub fn compileMode(args: [][:0]u8) !void {
-    _ = args;
-    std.debug.print("DEV MODE", .{});
+    try compilerDriver.executeCommand();
 }
