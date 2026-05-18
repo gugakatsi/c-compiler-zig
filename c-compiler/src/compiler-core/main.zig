@@ -29,9 +29,8 @@ pub fn main() !void {
     }
 
     // Skip executable name.
-    const commandParser = CommandParser.init(args[1..]);
-
-    const compilerDriver = CompilerDriver.init(allocator, commandParser);
+    var commandParser = CommandParser.init(args[1..]);
+    var compilerDriver = CompilerDriver.init(allocator, &commandParser);
     defer compilerDriver.deinit();
 
     try compilerDriver.executeCommand();

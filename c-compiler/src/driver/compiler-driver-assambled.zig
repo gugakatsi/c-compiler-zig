@@ -56,10 +56,10 @@ pub const AssembledCompiler = struct {
             return error.AssembledCompilerErrorZeroTokens;
         }
 
+        std.debug.print("TOKENS ASSAMBLED:\n{any}\n", .{self.lexer.?.tokens.items});
+
         self.parser = Parser.init(self.allocator, self.lexer.?.tokens.items);
         try self.parser.?.parse();
-
-        std.debug.print("TOKENS:\n{any}\n", .{self.lexer.?.tokens.items});
 
         self.tacky = Tacky.init(self.allocator, self.parser.?.ast);
         try self.tacky.?.convertToTacky();

@@ -1,5 +1,5 @@
 0
-1221 10517196 1776355295112171861 83e261631302d5883cc0f22ac1eebe91 0 src/main.zig
+1091 10517196 1779109528341657703 81ddf078a2ac8d7a2d8da18f68ab9efa 0 src/main.zig
 755 10524476 1776354728775018408 2bba894099517c5964b8ab4cda17b74e 0 src/root.zig
 22376 152725651 1760154801000000000 2d968f90418b6afe5ba91eaa2e18ba71 1 ubsan_rt.zig
 11083 152706764 1760154801000000000 3c8016eb348fede9a19b94ec4869d8a6 1 compiler_rt.zig
@@ -834,5 +834,20 @@
 419 152725479 1760154801000000000 ed7dfc04a5d0c4f0853edb5414ce981e 1 std/os/linux/bpf/btf_ext.zig
 24293 152725480 1760154801000000000 0c7d3ee9ea8e698a843ee6039fd161c4 1 std/os/linux/bpf/helpers.zig
 3221 152725227 1760154801000000000 fda67b74062c7f535bb0a6d0f1fe74fb 1 std/crypto/codecs/asn1/der/ArrayListReverse.zig
-1221 10517196 1776355295112171861 83e261631302d5883cc0f22ac1eebe91 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/main.zig
+1091 10517196 1779109528341657703 81ddf078a2ac8d7a2d8da18f68ab9efa 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/main.zig
+7141 10529628 1777285240203244960 652318773979b107d64918e91352135b 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-driver-parser.zig
+7542 10527057 1779109537918939210 a9a1408f66a8a36705566a6555d4232f 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-driver.zig
+7914 10519448 1777212433461268743 2afcf86f9a8309733075602d27166a94 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/lexer.zig
+6401 10519447 1779110852403981093 41b77e04d11f5dafd0c1f9bf6505efd0 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/parser.zig
+5097 10527181 1777284894405389711 31dbf244398cf605958e36604edacfdf 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/tacky.zig
+11072 10519449 1776887334851661052 b7465b19cde44ec84dfa15071d09be9f 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/asm-generation.zig
+3146 10519450 1777212873062953403 70e04ecb1ce7dea55146e283e1354466 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/code-emission.zig
+7052 10519453 1777285123644123217 907c5a8a48827f9814b1574912679f3a 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/ast.zig
+6177 10519451 1776689415636324015 1bdccbf2b604378bb55bb13bd6e01501 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/tokens.zig
+1158 10529646 1777212538856816895 61c4f7c7cdbdf4ddd3a16fe5be68a6cf 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-driver-ds.zig
+7011 10529629 1779110230266956046 981a9ff04ac84a9fed3c6a9689a4a1f0 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-driver-assambled.zig
+2450 10529633 1779110968595964617 8032cf7d24f50936cf8be9ab30c4052d 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/file-sys-helper.zig
+4314 10529631 1777285487428222384 21cb66d537be0f2bfd1d2ceb30054ba6 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-driver-prod-runner.zig
+7270 10529632 1777285942926262530 6a7062425429778bdee79158e9bf8616 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-driver-test-runner.zig
+1212 10522002 1776352541764664940 de9f5798ccd00b9ec8c7106162040145 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/fs-helper.zig
 85445 10522306 1776177889861664850 4952588c464cac9480c67ee62a0e7ed9 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/mvzr.zig

@@ -26,11 +26,11 @@ const CompilerTester = @import("./compiler-driver-test-runner.zig").CompilerTest
 
 pub const CompilerDriver = struct {
     allocator: std.mem.Allocator,
-    commandParser: CompilerArgsParser,
+    commandParser: *CompilerArgsParser,
 
     pub fn init(
         allocator: std.mem.Allocator,
-        parser: CompilerArgsParser,
+        parser: *CompilerArgsParser,
     ) CompilerDriver {
         return .{
             .allocator = allocator,

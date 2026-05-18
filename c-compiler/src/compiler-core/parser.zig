@@ -75,6 +75,7 @@ pub const Parser = struct {
         if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
             const expr = try self.parseExpression();
+            std.debug.print("Current token {any}", .{self.tokens[self.tokenCursor]});
             try self.expectAndAdvance(TokenType.SEMICOLON);
 
             return Statement{
@@ -123,7 +124,7 @@ pub const Parser = struct {
             .OPEN_PARENTH => {
                 self.advance();
                 const innerExp = try self.parseExpression();
-                try self.expect(TokenType.CLOSE_PARENTH);
+                try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
                 return innerExp;
             },
             else => {

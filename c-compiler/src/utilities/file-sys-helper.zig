@@ -56,10 +56,12 @@ pub const CFileHelper = struct {
         if (flag1 == false) {
             const file = try std.fs.cwd().createFile(path, .{ .read = true });
             defer file.close();
+
             try file.writeAll(data);
         } else {
             const file = try std.fs.cwd().openFile(path, .{ .mode = .write_only });
             defer file.close();
+
             try file.writeAll(data);
         }
     }
