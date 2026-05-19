@@ -1,8 +1,9 @@
 const std = @import("std");
 const testing = std.testing;
 
-const asm_mod = @import("./asm-generation.zig");
-const tacky_mod = @import("./tacky.zig");
+const CompilerCore = @import("compiler-core");
+const asm_mod = CompilerCore.asmGeneration;
+const tacky_mod = CompilerCore.tacky;
 
 const AsmProgram = asm_mod.AsmProgram;
 const AsmFunction = asm_mod.AsmFunction;

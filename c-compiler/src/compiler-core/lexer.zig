@@ -1,6 +1,6 @@
 const std = @import("std");
 
-const fsHelper = @import("./fs-helper.zig");
+const fsHelper = @import("utilities").fsHelperLegacy;
 const tokens_mod = @import("./tokens.zig");
 
 const Token = tokens_mod.Token;

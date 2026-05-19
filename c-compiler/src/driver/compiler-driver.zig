@@ -1,19 +1,21 @@
 const std = @import("std");
 
-const Lexer = @import("./lexer.zig").Lexer;
-const Parser = @import("./parser.zig").Parser;
-const Tacky = @import("./tacky.zig").Tacky;
-const AsmGeneration = @import("./asm-generation.zig").AsmGeneration;
-const CodeEmission = @import("./code-emission.zig").CodeEmission;
+const CompilerCore = @import("compiler-core");
 
-const trees = @import("./ast.zig");
+const Lexer = CompilerCore.lexer.Lexer;
+const Parser = CompilerCore.parser.Parser;
+const Tacky = CompilerCore.tacky.Tacky;
+const AsmGeneration = CompilerCore.asmGeneration.AsmGeneration;
+const CodeEmission = CompilerCore.codeEmission.CodeEmission;
+
+const trees = CompilerCore.ast;
 const Tree = trees.Tree;
-const Tokens = @import("./tokens.zig").TOKENS;
-const TackyProgram = @import("./tacky.zig").TackyProgram;
-const Program = @import("./asm-generation.zig");
+const Tokens = CompilerCore.tokens.TOKENS;
+const TackyProgram = CompilerCore.tacky.TackyProgram;
+// const Program = CompilerCore.Program;
 
 const AssembledCompiler = @import("./compiler-driver-assambled.zig").AssembledCompiler;
-const CFileHelper = @import("./file-sys-helper.zig").CFileHelper;
+const CFileHelper = @import("utilities").fsHelper.CFileHelper;
 
 const CompilerDriverDs = @import("./compiler-driver-ds.zig");
 const ReceivedCompilerCommand = CompilerDriverDs.ReceivedCompilerCommand;

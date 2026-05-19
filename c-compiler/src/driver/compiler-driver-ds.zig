@@ -1,16 +1,19 @@
 const std = @import("std");
 
-const Lexer = @import("./lexer.zig").Lexer;
-const Parser = @import("./parser.zig").Parser;
-const Tacky = @import("./tacky.zig").Tacky;
-const AsmGeneration = @import("./asm-generation.zig").AsmGeneration;
-const CodeEmission = @import("./code-emission.zig").CodeEmission;
+const CompilerCore = @import("compiler-core");
 
-const trees = @import("./ast.zig");
+const Lexer = CompilerCore.lexer.Lexer;
+const Parser = CompilerCore.parser.Parser;
+const Tacky = CompilerCore.tacky.Tacky;
+const AsmGeneration = CompilerCore.asmGeneration.AsmGeneration;
+const CodeEmission = CompilerCore.codeEmission.CodeEmission;
+
+const trees = CompilerCore.ast;
 const Tree = trees.Tree;
-const Token = @import("./tokens.zig").Token;
-const TackyProgram = @import("./tacky.zig").TackyProgram;
-const Program = @import("./asm-generation.zig").AsmProgram;
+const Tokens = CompilerCore.tokens.TOKENS;
+const Token = CompilerCore.tokens.Token;
+const TackyProgram = CompilerCore.tacky.TackyProgram;
+const Program = CompilerCore.asmGeneration.AsmProgram;
 
 pub const ReceivedCompilerCommand = union(enum) {
     prodCmd: CompilerProdCmd,

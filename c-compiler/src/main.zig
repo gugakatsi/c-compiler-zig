@@ -1,7 +1,10 @@
 const std = @import("std");
 
-const CommandParser = @import("./compiler-driver-parser.zig").CompilerArgsParser;
-const CompilerDriver = @import("./compiler-driver.zig").CompilerDriver;
+const CompilerCoreMod = @import("compiler-core");
+const CompilerDriverMod = @import("compiler-driver");
+
+const CommandParser = CompilerDriverMod.compilerDriverParser.CompilerArgsParser;
+const CompilerDriver = CompilerDriverMod.driver.CompilerDriver;
 
 pub fn main() !void {
     std.debug.print("C COMPILER IN ZIG.\n", .{});

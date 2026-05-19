@@ -141,6 +141,51 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_mod_tests.step);
     test_step.dependOn(&run_exe_tests.step);
 
+    // Custom modules
+    const compiler_core_mod = b.addModule("compiler-core", .{
+        .root_source_file = b.path("src/compiler-core/compiler.zig"),
+        .target = target,
+    });
+
+    const compiler_driver_mod = b.addModule("compiler-driver", .{
+        .root_source_file = b.path("src/driver/driver.zig"),
+        .target = target,
+    });
+
+    const utilities_mod = b.addModule("utilities", .{
+        .root_source_file = b.path("src/utilities/utilities.zig"),
+        .target = target,
+    });
+
+    const unit_tests_mod = b.addModule("unit-tests", .{
+        .root_source_file = b.path("src/unit-testing/tests.zig"),
+        .target = target,
+    });
+
+    compiler_core_mod.addImport("utilities", utilities_mod);
+
+    compiler_driver_mod.addImport("utilities", utilities_mod);
+    compiler_driver_mod.addImport("compiler-core", compiler_core_mod);
+
+    unit_tests_mod.addImport("utilities", utilities_mod);
+    unit_tests_mod.addImport("compiler-core", compiler_core_mod);
+    unit_tests_mod.addImport("compiler-driver", compiler_driver_mod);
+
+    // add mods to root module
+    exe.root_module.addImport("compiler-driver", compiler_driver_mod);
+    exe.root_module.addImport("compiler-core", compiler_core_mod);
+    exe.root_module.addImport("utilities", utilities_mod);
+
+    // tests
+    const tests = b.addTest(.{ .root_module = unit_tests_mod, .name = "Global test file" });
+    tests.root_module.addImport("utilities", utilities_mod);
+    tests.root_module.addImport("compiler-core", compiler_core_mod);
+    tests.root_module.addImport("compiler-driver", compiler_driver_mod);
+
+    const run_vtests = b.addRunArtifact(tests);
+    const vtest_step = b.step("vtest", "Run custom V tests");
+    vtest_step.dependOn(&run_vtests.step);
+
     // Just like flags, top level steps are also listed in the `--help` menu.
     //
     // The Zig build system is entirely implemented in userland, which means
