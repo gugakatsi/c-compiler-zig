@@ -98,7 +98,7 @@ pub const Lexer = struct {
                 '~' => self.complementOp(),
                 '-' => try self.negateOpFamily(),
                 else => {
-                    std.debug.print("[LEXER ERROR] invalid char: '{c}'\n", .{c});
+                    std.debug.print("[LEXER ERROR] invalid char: '{c}' in file: {s} \n", .{ c, self.inputFileName });
                     return error.LexerInvalidCharacterInCode;
                 },
             };

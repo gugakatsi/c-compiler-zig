@@ -90,8 +90,10 @@ pub const Parser = struct {
 
     // <exp> ::= <int>
     pub fn parseExpression(self: *Parser) !Expr {
-        const nextToken = self.peekCurrentToken();
-        switch (nextToken.?.tokenType) {
+        const nextToken = self.peekCurrentToken() orelse {
+            return error.ParserUnexpectedEOF;
+        };
+        switch (nextToken.tokenType) {
             .CONSTANT => {
                 return Expr{ .Int = try self.parseInteger() };
             },
