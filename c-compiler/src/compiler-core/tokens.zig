@@ -1,3 +1,5 @@
+const std = @import("std");
+
 const regex = @import("./mvzr.zig");
 
 pub const Token = struct {
@@ -20,6 +22,14 @@ pub const TOKENS = enum {
     EQUALS,
     NOT_EQUALS,
 
+    // BINARY OPS
+    MINUS_SIGN, 
+    PLUS_SIGN, // + 
+    ASTERISK, // *
+    FORWARD_SLASH, // /
+    PERCENT_SIGN, // %
+
+    // Standart
     IDENTIFIER,
     CONSTANT,
 
@@ -28,6 +38,26 @@ pub const TOKENS = enum {
     CLOSE_PARENTH,
     OPEN_BRACE,
     CLOSE_BRACE,
+};
+
+// TODO: move to AST as part of parser-ish
+pub const OperatorPrecedenceHelper = struct {
+    allocator: std.mem.Allocator,
+    precMap: std.AutoHashMap(TOKENS, i32) = undefined,
+
+    pub fn init(self: *OperatorPrecedenceHelper) !void {
+        self.precMap = .init(self.allocator);
+    }
+
+    pub fn populatePrecMap(self: *OperatorPrecedenceHelper) !void {
+        try self.precMap.put(TOKENS.ASTERISK, 50); // *
+        try self.precMap.put(TOKENS.FORWARD_SLASH, 50); // /
+        try self.precMap.put(TOKENS.PERCENT_SIGN, 50); // %
+        try self.precMap.put(TOKENS.PLUS_SIGN, 45); // +
+        try self.precMap.put(TOKENS.NEGATION_OP, 45); // -
+    }
+
+    pub fn getPrecedenceFor(self: *OperatorPrecedenceHelper, operator: TOKENS) i32 {}
 };
 
 // FIXME: 1. identifier should not include - etc... smbls

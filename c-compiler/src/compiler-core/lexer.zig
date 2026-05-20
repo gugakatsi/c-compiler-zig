@@ -97,6 +97,11 @@ pub const Lexer = struct {
                 // UNARY OPS
                 '~' => self.complementOp(),
                 '-' => try self.negateOpFamily(),
+                // BINARY OPS
+                '+' => try self.plusOpFamily(),
+                '/' => try self.forwardSlashFamily(),
+                '*' => try self.asteriskFamily(),
+                '%' => try self.remainderFamily(),
                 else => {
                     std.debug.print("[LEXER ERROR] invalid char: '{c}' in file: {s} \n", .{ c, self.inputFileName });
                     return error.LexerInvalidCharacterInCode;
@@ -261,6 +266,48 @@ pub const Lexer = struct {
     }
 
     // Binary OPS
+    pub fn plusOpFamily(self: *Lexer) !Token {
+        if (self.peekN(1)) |nextTok| {
+            if (nextTok == '+') return error.LexerIncrementOpNotSupportedCurrently;
+        }
+
+        self.advance();
+
+        return .{
+            .tokenType = .PLUS_SIGN,
+            .word = "+",
+        };
+    }
+
+    pub fn forwardSlashFamily(self: *Lexer) !Token {
+        // if (self.peekN(1)) |nextTok| {
+        //     if (nextTok == '+') return error.LexerIncrementOpNotSupportedCurrently;
+        // }
+        self.advance();
+
+        return .{
+            .tokenType = .FORWARD_SLASH,
+            .word = "/",
+        };
+    }
+
+    pub fn asteriskFamily(self: *Lexer) !Token {
+        self.advance();
+
+        return .{
+            .tokenType = .ASTERISK,
+            .word = "*",
+        };
+    }
+
+    pub fn remainderFamily(self: *Lexer) !Token {
+        self.advance();
+
+        return .{
+            .tokenType = .PERCENT_SIGN,
+            .word = "%",
+        };
+    }
 
     // Logical and relational OPS
 
