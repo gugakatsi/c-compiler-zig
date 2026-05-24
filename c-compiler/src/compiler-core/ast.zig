@@ -13,7 +13,7 @@ pub const Tree = struct {
     funs: std.ArrayList(Function) = .empty,
     id: i32 = 0,
 
-    exprStorage: std.ArrayList(Expr) = .empty,
+    exprStorage: std.AutoHashMap(i32, Expr) = undefined,
 
     pub fn init(allocator: std.mem.Allocator) Tree {
         return .{
@@ -43,16 +43,20 @@ pub const Tree = struct {
         try self.funs.append(self.allocator, fun);
     }
 
-    pub fn appendExpr(self: *Tree, expr: Expr) !void {
-        try self.exprStorage.append(self.allocator, expr);
+    pub fn appendExpr(self: *Tree, id: i32, expr: Expr) !void {
+        try self.exprStorage.put(id, expr);
     }
 
-    pub fn getLastExpr(self: *Tree) !*Expr {
-        if (self.exprStorage.items.len == 0) {
-            return error.AstErrorExprStorageZero;
-        }
-        return &self.exprStorage.items[self.exprStorage.items.len - 1];
+    pub fn getExpr(self: *Tree, id: i32) ?Expr {
+        return self.exprStorage.get(id);
     }
+
+    // pub fn getLastExpr(self: *Tree) !*Expr {
+    //     if (self.exprStorage.items.len == 0) {
+    //         return error.AstErrorExprStorageZero;
+    //     }
+    //     return &self.exprStorage.items[self.exprStorage.items.len - 1];
+    // }
 };
 
 // Statements
@@ -95,27 +99,20 @@ pub const Expr = union(enum) {
 // Binary OPS
 pub const BinaryOperand = struct {
     operator: BinaryOperator,
-    leftExpr: *Expr,
-    rightExpr: *Expr,
-
+    leftExpr: i32,
+    rightExpr: i32,
 
     pub fn prettyPrint(self: *BinaryOperand) void {
         _ = self;
     }
 };
 
-pub const BinaryOperator = enum {
-    Add,
-    Subtract,
-    Multiply,
-    Divide,
-    Remainder
-};
+pub const BinaryOperator = enum { Add, Subtract, Multiply, Divide, Remainder };
 
 // Unary OPS
 pub const UnaryOperand = struct {
     operator: UnaryOperator,
-    expr: *Expr,
+    expr: i32,
 
     pub fn prettyPrint(self: *UnaryOperand) void {
         _ = self;

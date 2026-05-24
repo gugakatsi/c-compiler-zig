@@ -1,5 +1,6 @@
 const std = @import("std");
 
+const utilities = @import("utilities");
 const tokens_mod = @import("./tokens.zig");
 const trees = @import("./ast.zig");
 
@@ -10,9 +11,14 @@ const ReturnStatement = trees.ReturnStatement;
 const Expr = trees.Expr;
 const UnaryOperand = trees.UnaryOperand;
 const UnaryOperator = trees.UnaryOperator;
+const BinaryOperand = trees.BinaryOperand;
+const BinaryOperator = trees.BinaryOperator;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
+
+const OperatorPrecedenceHelper = tokens_mod.OperatorPrecedenceHelper;
+const UuidGen = utilities.uuid;
 
 // exp = Constant(int) | Unary(unary_operator, exp)
 // unary_operator = Complement | Negate
@@ -25,12 +31,18 @@ pub const Parser = struct {
     tokenCursor: usize = 0,
     ast: Tree,
 
+    // operator precMap
+    uuid: UuidGen,
+    operatorPrecMap: OperatorPrecedenceHelper,
+
     pub fn init(allocator: std.mem.Allocator, tokens: []const Token) Parser {
         return .{
             .allocator = allocator,
             .tokens = tokens,
             .tokenCursor = 0,
             .ast = Tree.init(allocator),
+            .operatorPrecMap = OperatorPrecedenceHelper.init(allocator),
+            .uuid = .{},
         };
     }
 
@@ -88,49 +100,93 @@ pub const Parser = struct {
         return error.ParserNoSuchStatement;
     }
 
-    // <exp> ::= <int>
-    pub fn parseExpression(self: *Parser) !Expr {
+    // factor = <int> | <unop> <fctry> | "(" expr ")"
+    pub fn parseFactor(self: *Parser) !Expr {
         const nextToken = self.peekCurrentToken() orelse {
             return error.ParserUnexpectedEOF;
         };
-        switch (nextToken.tokenType) {
-            .CONSTANT => {
-                return Expr{ .Int = try self.parseInteger() };
-            },
+        if (nextToken.tokenType == TokenType.CONSTANT) {
+            return Expr{ .Int = try self.parseInteger() };
+        } else if (nextToken.tokenType == TokenType.COMPLEMENT or nextToken.tokenType == TokenType.NEGATION_OP) {
+            const operator = try self.parseUnaryOp();
+            const innerExpr = try self.parseFactor();
+            const uid = self.uuid.getUid();
+            try self.ast.appendExpr(uid, innerExpr);
+            return Expr{
+                .UnaryOp = UnaryOperand{
+                    .operator = operator,
+                    .expr = uid,
+                },
+            };
+        } else if (nextToken.tokenType == TokenType.OPEN_PARENTH) {
+            self.advance();
+            const innerExp = try self.parseExpression();
+            try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
+            return innerExp;
+        }
+        return error.ParserMailFormedExpression;
+    }
+
+    // <exp> ::= <int>
+    pub fn parseExpression(self: *Parser, minPrec: i32) !Expr {
+        var left = try self.parseFactor();
+        var nextToken = self.peekCurrentToken() orelse {
+            return error.ParserUnexpectedEOF;
+        };
+
+        while (self.isTokenFromBinaryOpFamily(nextToken.tokenType) and self.operatorPrecMap.get(nextToken.tokenType) >= minPrec) {
+            const operator = try self.parseBinaryOp();
+            const right = try self.parseExpression(self.operatorPrecMap.get(nextToken.tokenType) + 1);
+
+            // save exprs
+            const leftId = self.uuid.getUid();
+            const rightId = self.uuid.getUid();
+            try self.ast.appendExpr(leftId, left);
+            try self.ast.appendExpr(rightId, right);
+
+            // assign
+            left = Expr{ .BinaryOp = .{ .operator = operator, .right = rightId, .left = leftId } };
+            nextToken = self.peekCurrentToken() orelse {
+                return error.ParserUnexpectedEOF;
+            };
+        }
+
+        return left;
+    }
+
+    pub fn isTokenFromBinaryOpFamily(self: *Parser, token: TokenType) bool {
+        _ = self;
+        return (token == TokenType.MINUS_SIGN or token == TokenType.PLUS_SIGN or token == TokenType.FORWARD_SLASH or token == TokenType.PERCENT_SIGN or token == TokenType.ASTERISK);
+    }
+
+    // BINARY OPS
+    // MINUS_SIGN,
+    // PLUS_SIGN, // +
+    // ASTERISK, // *
+    // FORWARD_SLASH, // /
+    // PERCENT_SIGN, // %
+    pub fn parseBinaryOp(self: *Parser) !Expr {
+        const op = self.peekCurrentToken();
+        self.advance();
+
+        switch (op.?.tokenType) {
             .NEGATION_OP => {
-                const operator = try self.parseUnaryOp();
-                const innerExp = try self.parseExpression();
-
-                try self.ast.appendExpr(innerExp);
-                const currExprPointer: *Expr = try self.ast.getLastExpr();
-                return Expr{
-                    .UnaryOp = UnaryOperand{
-                        .operator = operator,
-                        .expr = currExprPointer,
-                    },
-                };
+                return BinaryOperator.Substract;
             },
-            .COMPLEMENT_OP => {
-                const operator = try self.parseUnaryOp();
-                const innerExp = try self.parseExpression();
-
-                try self.ast.appendExpr(innerExp);
-                const currExprPointer: *Expr = try self.ast.getLastExpr();
-                return Expr{
-                    .UnaryOp = UnaryOperand{
-                        .operator = operator,
-                        .expr = currExprPointer,
-                    },
-                };
+            .PLUS_SIGN => {
+                return BinaryOperator.Add;
             },
-            .OPEN_PARENTH => {
-                self.advance();
-                const innerExp = try self.parseExpression();
-                try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
-                return innerExp;
+            .ASTERISK => {
+                return BinaryOperator.Multiply;
+            },
+            .FORWARD_SLASH => {
+                return BinaryOperator.Divide;
+            },
+            .PERCENT_SIGN => {
+                return BinaryOperator.Remainder;
             },
             else => {
-                return error.ParserMailFormedExpression;
+                return error.ParserErrorDuringBinaryOperatorParsing;
             },
         }
     }

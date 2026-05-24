@@ -23,8 +23,8 @@ pub const TOKENS = enum {
     NOT_EQUALS,
 
     // BINARY OPS
-    MINUS_SIGN, 
-    PLUS_SIGN, // + 
+    MINUS_SIGN,
+    PLUS_SIGN, // +
     ASTERISK, // *
     FORWARD_SLASH, // /
     PERCENT_SIGN, // %
@@ -45,8 +45,11 @@ pub const OperatorPrecedenceHelper = struct {
     allocator: std.mem.Allocator,
     precMap: std.AutoHashMap(TOKENS, i32) = undefined,
 
-    pub fn init(self: *OperatorPrecedenceHelper) !void {
-        self.precMap = .init(self.allocator);
+    pub fn init(self: *OperatorPrecedenceHelper, allocator: std.mem.Allocator) OperatorPrecedenceHelper {
+        return .{
+            .allocator = allocator,
+            .precMap = .init(allocator),
+        };
     }
 
     pub fn populatePrecMap(self: *OperatorPrecedenceHelper) !void {
@@ -57,7 +60,9 @@ pub const OperatorPrecedenceHelper = struct {
         try self.precMap.put(TOKENS.NEGATION_OP, 45); // -
     }
 
-    pub fn getPrecedenceFor(self: *OperatorPrecedenceHelper, operator: TOKENS) i32 {}
+    pub fn getPrecedenceFor(self: *OperatorPrecedenceHelper, operator: TOKENS) ?i32 {
+        return self.precMap.get(operator);
+    }
 };
 
 // FIXME: 1. identifier should not include - etc... smbls
