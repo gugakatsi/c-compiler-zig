@@ -1,0 +1,29 @@
+program = Program(function_definition)
+function_definition = Function(identifier, instruction* body)
+
+instruction = Return(val)
+ | Unary(unary_operator, val src, val dst)
+ | Binary(binary_operator, val src1, val src2, val dst)
+
+val = Constant(int) | Var(identifier)
+unary_operator = Complement | Negate
+
+binary_operator = Add | Subtract | Multiply | Divide | Remainder
+
+
+------------------------------------------------------------------------------------------------
+
+mit_tacky(e, instructions):
+    match e with
+    | --snip--
+    | Binary(op, e1, e2) ->
+    v1 = emit_tacky(e1, instructions)
+    v2 = emit_tacky(e2, instructions)
+    dst_name = make_temporary()
+    dst = Var(dst_name)
+    tacky_op = convert_binop(op)
+    instructions.append(Binary(tacky_op, v1, v2, dst))
+    return dst
+
+------------------------------------------------------------------------------------------------
+

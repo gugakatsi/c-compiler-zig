@@ -10,6 +10,8 @@ const ReturnStatement = trees.ReturnStatement;
 const Expr = trees.Expr;
 const UnaryOperand = trees.UnaryOperand;
 const UnaryOperator = trees.UnaryOperator;
+const BinaryOperand = trees.BinaryOperand;
+const BinaryOperator = trees.BinaryOperator;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -45,6 +47,13 @@ pub const TackyTempVar = struct {
     name: []const u8,
 };
 
+pub const TackyBinaryOp = struct {
+    operator: TackyBinaryOperator,
+    src1: TackyVal,
+    src2: TackyVal,
+    dst: TackyVal,
+};
+
 pub const TackyUnaryOp = struct {
     operator: TackyUnaryOperator,
     src: TackyVal,
@@ -59,6 +68,8 @@ pub const TackyUnaryOperator = enum {
     NEGATE,
     COMPLEMENT,
 };
+
+pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, REMAINDER };
 
 pub const TempVarRegistry = struct {
     count: i64 = 0,
@@ -144,6 +155,9 @@ pub const Tacky = struct {
         }
     }
 
+    // FIXME: fully tranform to expr ids instead of Expr copyieng or pointers!
+    // FIXME: .Var = TempId(123)
+    //
     pub fn exprToTackyInstrs(self: *Tacky, expr: Expr) !TackyVal {
         switch (expr) {
             .Int => |int| {
@@ -152,7 +166,7 @@ pub const Tacky = struct {
                 };
             },
             .UnaryOp => {
-                const src = try self.exprToTackyInstrs(expr.UnaryOp.expr.*);
+                const src = try self.exprToTackyInstrs(self.tree.getExpr(expr.UnaryOp.expr) or error.TackyErrorNoExprWithIdDuringUnaryOp);
                 const dstName = try self.globalTempVarRegistry.getTempVarName(self.allocator);
                 const dst = TackyVal{ .Var = TackyTempVar{
                     .name = dstName,
@@ -166,6 +180,45 @@ pub const Tacky = struct {
                     },
                 });
                 return dst;
+            },
+            .BinaryOp => {
+                const src1 = try self.exprToTackyInstrs(self.tree.getExpr(expr.BinaryOp.left) or error.TackyErrorNoExprWithIdDuringBinaryOp);
+                const src2 = try self.exprToTackyInstrs(self.tree.getExpr(expr.BinaryOp.right) or error.TackyErrorNoExprWithIdDuringBinaryOp);
+                const dstName = try self.globalTempVarRegistry.getTempVarName(self.allocator);
+                const dst = TackyVal{ .Var = TackyTempVar{
+                    .name = dstName,
+                } };
+                const tackyOp = try self.convertUnaryOperator(expr.BinaryOp.operator);
+                try self.instructions.append(self.allocator, .{
+                    .BinaryOp = .{
+                        .operator = tackyOp,
+                        .src1 = src1,
+                        .src2 = src2,
+                        .dst = dst,
+                    },
+                });
+                return dst;
+            },
+        }
+    }
+
+    pub fn convertBinaryOperator(self: *Tacky, operator: BinaryOperator) !TackyBinaryOperator {
+        _ = self;
+        switch (operator) {
+            .Add => {
+                return TackyBinaryOperator.ADDITION;
+            },
+            .Substract => {
+                return TackyBinaryOperator.SUBSTRACT;
+            },
+            .Divide => {
+                return TackyBinaryOperator.DIVIDE;
+            },
+            .Multiply => {
+                return TackyBinaryOperator.MULTIPLY;
+            },
+            .Remainder => {
+                return TackyBinaryOperator.REMAINDER;
             },
         }
     }
