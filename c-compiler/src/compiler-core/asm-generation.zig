@@ -406,6 +406,78 @@ pub const AsmGeneration = struct {
         };
     }
 
+    pub fn fixBinaryOpInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
+        switch (instr) {
+            .IDiv => {
+                const operandIsConst = switch (instr.IDiv.operand) {
+                    .Imm => true,
+                    else => false,
+                };
+                if (operandIsConst) {
+                    try self.instructions.append(self.allocator, .{
+                        .Move = .{
+                            .from = self.convertOperand(instr.IDiv.operand),
+                            .to = .{ .Register = .R10 },
+                        },
+                    });
+                    try self.instructions.append(self.allocator, .{
+                        .IDiv = .{
+                            .operand = .{ Register = .R10 },
+                        },
+                    });
+                }
+            },
+            .BinaryOp => |binaryInstr| {
+                const from_is_stack = switch (binaryInstr.operand1) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                const to_is_stack = switch (binaryInstr.operand2) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                switch (binaryInstr.operator) {
+                    .ADD => {
+                        if (from_is_stack and to_is_stack) {
+                            try self.compiledPassedInstrs.append(self.allocator, .{
+                                .Move = .{
+                                    .from = binaryInstr.operand1,
+                                    .to = .{ .Register = .R10 },
+                                },
+                            });
+                            try self.compiledPassedInstrs.append(self.allocator, .{
+                                .binaryInstr = .{
+                                    .operator = .ADD,
+                                    .operand1 = .{.Register = .R10},
+                                    .operand2 = binaryInstr.operand2
+                                }
+                            });
+                        }
+                    },
+                    .MULTIPLY => {
+                        if (to_is_stack) {
+                            try self.compiledPassedInstrs.append(self.allocator, .{
+                                .Move = .{
+                                    .from = binaryInstr.operand1,
+                                    .to = .{ .Register = .R11 },
+                                },
+                            });
+                            try self.compiledPassedInstrs.append(self.allocator, .{
+                                .binaryInstr = .{
+                                    .operator = .MULTIPLY,
+                                    .operand1 = binaryInstr.operand1,
+                                    .operand2 = binaryInstr.operand2
+                                }
+                            });
+                        }
+                    }
+                }
+            },
+        }
+    }
+
     pub fn fixInvalidMoveInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
         switch (instr) {
             .Move => |moveInstr| {
