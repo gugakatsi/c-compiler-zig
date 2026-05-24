@@ -468,8 +468,14 @@ pub const AsmGeneration = struct {
                                 .binaryInstr = .{
                                     .operator = .MULTIPLY,
                                     .operand1 = binaryInstr.operand1,
-                                    .operand2 = binaryInstr.operand2
+                                    .operand2 = .{ .Register = .R11 },
                                 }
+                            });
+                            try self.compiledPassedInstrs.append(self.allocator, .{
+                                .Move = .{
+                                    .from = .{ .Register = .R11 },
+                                    .to = binaryInstr.operand2
+                                },
                             });
                         }
                     }
@@ -477,7 +483,7 @@ pub const AsmGeneration = struct {
             },
         }
     }
-
+    
     pub fn fixInvalidMoveInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
         switch (instr) {
             .Move => |moveInstr| {
