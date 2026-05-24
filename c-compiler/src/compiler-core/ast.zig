@@ -33,7 +33,6 @@ pub const Tree = struct {
         std.debug.print("\n[TREE ID]: {any}, number of funcs {any}\n", .{ self.id, self.funs.items.len });
 
         self.rootFun.prettyPrint();
-
         // for (self.funs.items) |fun| {
         //     fun.prettyPrint();
         // }

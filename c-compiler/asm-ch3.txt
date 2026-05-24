@@ -1,0 +1,42 @@
+op is an instruction.
+src is an immediate value, register, or memory address.
+dst is a register or memory address.
+
+------------------------------------------------------------------------------------------
+
+Instruction               Meaning
+addl $2,             %eax eax = eax + 2
+subl $2,             %eax eax = eax - 2
+imull $2,            %eax eax = eax * 2
+
+------------------------------------------------------------------------------------------
+
+``
+
+movl $2, -4(%rbp)
+movl $9, %eax
+cdq
+idivl -4(%rbp)
+
+``
+
+------------------------------------------------------------------------------------------
+
+instruction = Mov(operand src, operand dst)
+ | Unary(unary_operator, operand)
+
+ | Binary(binary_operator, operand, operand)
+ | Idiv(operand)
+ | Cdq
+
+ | AllocateStack(int)
+ | Ret
+
+binary_operator = Add | Sub | Mult
+
+reg = AX | DX | R10 | R11
+
+------------------------------------------------------------------------------------------
+
+
+

@@ -10,6 +10,8 @@ const TackyTempVar = tacky.TackyTempVar;
 const TackyUnaryOp = tacky.TackyUnaryOp;
 const TackyReturn = tacky.TackyReturn;
 const TackyUnaryOperator = tacky.TackyUnaryOperator;
+const TackyBinaryOp = tacky.TackyBinaryOp;
+const TackyBinaryOperator = tacky.TackyBinaryOperator;
 
 pub const AsmProgram = struct {
     function: AsmFunction,
@@ -23,6 +25,9 @@ pub const AsmFunction = struct {
 pub const AsmInstruction = union(enum) {
     Move: AsmMoveInstr,
     Unary: AsmUnary,
+    Binary: AsmBinaryOpInstr,
+    IDiv: AsmIDivInstr,
+    Cdq,
     AllocateStack: AllocateStack,
     Ret: ReturnInstr,
 
@@ -32,6 +37,9 @@ pub const AsmInstruction = union(enum) {
             .Unary => |u| u.toStr(buf),
             .AllocateStack => |a| a.toStr(buf),
             .Ret => |r| r.toStr(),
+            else => {
+                return "no-str-for-asm-instr";
+            },
         };
     }
 };
@@ -86,6 +94,24 @@ pub const AsmMoveInstr = struct {
     }
 };
 
+pub const AsmBinaryOpInstr = struct {
+    operator: AsmBinaryOperator,
+    operand1: Operand,
+    operand2: Operand,
+};
+
+pub const AsmBinaryOperator = enum {
+    ADD,
+    SUBSTRACT,
+    DIVIDE,
+    MULTIPLY,
+    REMAINDER,
+};
+
+pub const AsmIDivInstr = struct {
+    operand: Operand,
+};
+
 pub const ReturnInstr = struct {
     pub fn toStr(self: *const ReturnInstr) []const u8 {
         _ = self;
@@ -127,12 +153,16 @@ pub const StackSlot = struct {
 
 pub const Register = enum {
     AX,
+    DX,
     R10,
+    R11,
 
     pub fn toStr(self: Register) []const u8 {
         return switch (self) {
             .AX => "%eax",
             .R10 => "%r10d",
+            .DX => "%dax",
+            .R11 => "%r11d",
         };
     }
 };
@@ -219,7 +249,60 @@ pub const AsmGeneration = struct {
             switch (instr) {
                 .Return => |ret| try self.genReturn(ret),
                 .Unary => |unary| try self.genUnary(unary),
+                .BinaryOp => |binary| try self.genBinary(binary),
             }
+        }
+    }
+
+    pub fn genBinary(self: *AsmGeneration, binary: TackyBinaryOp) !void {
+        const operator = self.convertBinaryOperator(binary.operator);
+        switch (binary.operator) {
+            .DIVIDE => {
+                try self.instructions.append(self.allocator, .{
+                    .Move = .{
+                        .from = self.convertOperand(binary.src1),
+                        .to = .{ .Register = .AX },
+                    },
+                });
+                try self.instructions.append(self.allocator, .{.Cdq});
+                try self.instructions.append(self.allocator, .{ .IDiv = .{
+                    .operand = self.convertOperand(binary.src2),
+                } });
+                try self.instructions.append(self.allocator, .{
+                    .Move = .{ .from = .{ .Register = .AX }, .to = self.convertOperand(binary.dst) },
+                });
+            },
+            .REMAINDER => {
+                try self.instructions.append(self.allocator, .{
+                    .Move = .{
+                        .from = self.convertOperand(binary.src1),
+                        .to = .{ .Register = .AX },
+                    },
+                });
+                try self.instructions.append(self.allocator, .{.Cdq});
+                try self.instructions.append(self.allocator, .{ .IDiv = .{
+                    .operand = self.convertOperand(binary.src2),
+                } });
+                try self.instructions.append(self.allocator, .{
+                    .Move = .{ .from = .{ .Register = .DX }, .to = self.convertOperand(binary.dst) },
+                });
+            },
+            else => {
+                // ADD, SUBSTRACT, MULTIPLY
+                try self.instructions.append(self.allocator, .{
+                    .Move = .{
+                        .from = self.convertOperand(binary.src1),
+                        .to = self.convertOperand(binary.dst),
+                    },
+                });
+                try self.instructions.append(self.allocator, .{
+                    .Binary = .{
+                        .operator = operator,
+                        .operand1 = self.convertOperand(binary.src2),
+                        .operand2 = self.convertOperand(binary.dst),
+                    },
+                });
+            },
         }
     }
 
@@ -270,6 +353,27 @@ pub const AsmGeneration = struct {
                 .Pseudo = .{
                     .identifier = value.name,
                 },
+            },
+        };
+    }
+
+    pub fn convertBinaryOperator(self: *AsmGeneration, binaryOperator: TackyBinaryOperator) AsmBinaryOperator {
+        _ = self;
+        return switch (binaryOperator) {
+            .ADDITION => {
+                return AsmBinaryOperator.ADD;
+            },
+            .SUBSTRACT => {
+                return AsmBinaryOperator.SUBSTRACT;
+            },
+            .MULTIPLY => {
+                return AsmBinaryOperator.MULTIPLY;
+            },
+            .DIVIDE => {
+                return AsmBinaryOperator.DIVIDE;
+            },
+            .REMAINDER => {
+                return AsmBinaryOperator.REMAINDER;
             },
         };
     }
