@@ -52,7 +52,7 @@ pub const CodeEmission = struct {
         switch (instr) {
             .Move => |mov| try self.writeMovInstr(mov),
             .Unary => |unary| try self.writeUnaryInstr(unary),
-            .BinaryOp => |binary| try self.writeBinaryInstr(binary),
+            .Binary => |binary| try self.writeBinaryInstr(binary),
             .IDiv => |Idiv| try self.writeIDivInstr(Idiv),
             .Cdq => try self.writeCdqInstr(),
             .AllocateStack => |allocStack| try self.writeAllocStack(allocStack),
@@ -69,12 +69,11 @@ pub const CodeEmission = struct {
         try w.print("    {s}\n", .{line});
     }
 
-    pub fn writeIDivInstr(self: *CodeEmission, idiv: asmGen.IDiv) !void {
+    pub fn writeIDivInstr(self: *CodeEmission, idiv: asmGen.AsmIDivInstr) !void {
         const w = self.asmCode.writer(self.allocator);
 
-        const operand = self.convertOperand(idiv.operand);
         var buf: [64]u8 = undefined;
-        const operand1_str = try operand.toStr(&buf);
+        const operand1_str = try idiv.operand.toStr(&buf);
 
         try w.print("    idivl {s}\n", .{operand1_str});
     }
@@ -92,7 +91,7 @@ pub const CodeEmission = struct {
         var buf1: [64]u8 = undefined;
         const operand2_str = try binary.operand2.toStr(&buf1);
 
-        try w.print("    {s} {s} {s}\n", .{ self.convertBinaryOperator(binary.operator), operand1_str, operand2_str });
+        try w.print("    {s} {s}, {s}\n", .{ try self.convertBinaryOperator(binary.operator), operand1_str, operand2_str });
     }
 
     pub fn writeUnaryInstr(self: *CodeEmission, unary: asmGen.AsmUnary) !void {
