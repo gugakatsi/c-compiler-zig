@@ -102,6 +102,14 @@ pub const Lexer = struct {
                 '/' => try self.forwardSlashFamily(),
                 '*' => try self.asteriskFamily(),
                 '%' => try self.remainderFamily(),
+                // LOGICAL and RELATION OPS
+                '!' => try self.exclamationFamily(),
+                '&' => try self.ampersandsFamily(),
+                '|' => try self.verticalBarFamily(),
+                '>' => try self.graeterThanFamily(),
+                '<' => try self.lessThanFamily(),
+                // BITWISE OPS
+                '^' => try self.xorFamily(),
                 else => {
                     std.debug.print("[LEXER ERROR] invalid char: '{c}' in file: {s} \n", .{ c, self.inputFileName });
                     return error.LexerInvalidCharacterInCode;
@@ -240,6 +248,131 @@ pub const Lexer = struct {
             .tokenType = .EQUALS,
             .word = self.inputContent[start..self.inputCursor],
         };
+    }
+
+    // ! not operator
+    pub fn exclamationFamily(self: *Lexer) Token {
+        const start = self.inputCursor;
+        self.advance();
+
+        if (self.peek()) |c| {
+            if (c == '=') {
+                self.advance();
+                return .{
+                    .tokenType = .NOT_EQUALS,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
+            }
+        }
+
+        return .{
+            .tokenType = .LOGICAL_NOT,
+            .word = "!",
+        };
+    }
+
+    pub fn ampersandsFamily(self: *Lexer) Token {
+        const start = self.inputCursor;
+        self.advance(); // consume first '='
+
+        if (self.peek()) |c| {
+            if (c == '&') {
+                self.advance();
+                return .{
+                    .tokenType = .AND,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
+            }
+        }
+
+        return .{
+            .tokenType = .BITWISE_AND,
+            .word = self.inputContent[start..self.inputCursor],
+        };
+    }
+
+    pub fn verticalBarFamily(self: *Lexer) Token {
+        const start = self.inputCursor;
+        self.advance(); // consume first '='
+
+        if (self.peek()) |c| {
+            if (c == '|') {
+                self.advance();
+                return .{
+                    .tokenType = .TWO_VERTICAL_BARS,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
+            }
+        }
+
+        return .{
+            .tokenType = .BITWISE_OR,
+            .word = self.inputContent[start..self.inputCursor],
+        };
+    }
+
+    pub fn graeterThanFamily(self: *Lexer) Token {
+        const start = self.inputCursor;
+        self.advance(); // consume first '='
+
+        if (self.peek()) |c| {
+            switch (c) {
+                '>' => {
+                    self.advance();
+                    return .{
+                        .tokenType = .BITWISE_RIGHT_SHIFT,
+                        .word = self.inputContent[start..self.inputCursor],
+                    };
+                },
+                '=' => {
+                    self.advance();
+                    return .{
+                        .tokenType = .GRAETER_THAN_OR_EQUAL,
+                        .word = self.inputContent[start..self.inputCursor],
+                    };
+                },
+            }
+        }
+
+        return .{
+            .tokenType = .BITWISE_OR,
+            .word = self.inputContent[start..self.inputCursor],
+        };
+    }
+
+    pub fn lessThanFamily(self: *Lexer) Token {
+        const start = self.inputCursor;
+        self.advance(); // consume first '='
+
+        if (self.peek()) |c| {
+            switch (c) {
+                '<' => {
+                    self.advance();
+                    return .{
+                        .tokenType = .BITWISE_LEFT_SHIFT,
+                        .word = self.inputContent[start..self.inputCursor],
+                    };
+                },
+                '=' => {
+                    self.advance();
+                    return .{
+                        .tokenType = .LESS_THAN_OR_EQUAL,
+                        .word = self.inputContent[start..self.inputCursor],
+                    };
+                },
+            }
+        }
+
+        return .{
+            .tokenType = .BITWISE_OR,
+            .word = self.inputContent[start..self.inputCursor],
+        };
+    }
+
+    // BITWISE OPS
+    pub fn xorFamily(self: *Lexer) Token {
+        self.advance();
+        return .{ .tokenType = .BITWISE_XOR, .word = "^" };
     }
 
     // Unary OPS
