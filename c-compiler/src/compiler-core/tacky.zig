@@ -70,6 +70,26 @@ pub const TackyUnaryOperator = enum {
     COMPLEMENT,
 };
 
+pub const TackyCopy = struct { src: TackyVal, dst: TackyVal };
+
+pub const TackyJump = struct {
+    target: []const u8,
+};
+
+pub const TackyJumpIfZero = struct {
+    condition: TackyVal,
+    target: []const u8,
+};
+
+pub const TackyJumpIfNotZero = struct {
+    condition: TackyVal,
+    target: []const u8,
+};
+
+pub const TackyLabel = struct {
+    identifier: []const u8,
+};
+
 pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, REMAINDER };
 
 pub const TempVarRegistry = struct {
