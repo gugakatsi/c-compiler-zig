@@ -45,11 +45,15 @@ pub const OperatorPrecedenceHelper = struct {
     allocator: std.mem.Allocator,
     precMap: std.AutoHashMap(TOKENS, i32) = undefined,
 
-    pub fn init(self: *OperatorPrecedenceHelper, allocator: std.mem.Allocator) OperatorPrecedenceHelper {
+    pub fn init(allocator: std.mem.Allocator) OperatorPrecedenceHelper {
         return .{
             .allocator = allocator,
             .precMap = .init(allocator),
         };
+    }
+
+    pub fn deinit(self: *OperatorPrecedenceHelper) void {
+        self.precMap.deinit();
     }
 
     pub fn populatePrecMap(self: *OperatorPrecedenceHelper) !void {
@@ -113,7 +117,6 @@ pub const TokenHelper = struct {
     }
 };
 
-const std = @import("std");
 const testing = std.testing;
 
 fn expectMatched(input: []const u8, m: ?regex.Match) !void {

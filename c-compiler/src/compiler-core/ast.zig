@@ -19,13 +19,13 @@ pub const Tree = struct {
         return .{
             .allocator = allocator,
             .funs = .empty,
-            .exprStorage = .empty,
+            .exprStorage = .init(allocator),
             .id = 0,
         };
     }
 
     pub fn deinit(self: *Tree) void {
-        self.exprStorage.deinit(self.allocator);
+        self.exprStorage.deinit();
         self.funs.deinit(self.allocator);
     }
 
@@ -98,8 +98,8 @@ pub const Expr = union(enum) {
 // Binary OPS
 pub const BinaryOperand = struct {
     operator: BinaryOperator,
-    leftExpr: i32,
-    rightExpr: i32,
+    left: i32,
+    right: i32,
 
     pub fn prettyPrint(self: *BinaryOperand) void {
         _ = self;

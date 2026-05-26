@@ -161,7 +161,7 @@ pub const Register = enum {
         return switch (self) {
             .AX => "%eax",
             .R10 => "%r10d",
-            .DX => "%dax",
+            .DX => "%edx",
             .R11 => "%r11d",
         };
     }
@@ -422,7 +422,7 @@ pub const AsmGeneration = struct {
                     });
                     try self.instructions.append(self.allocator, .{
                         .IDiv = .{
-                            .operand = .{ Register = .R10 },
+                            .operand = .{ .Register = .R10 },
                         },
                     });
                 }
@@ -447,13 +447,7 @@ pub const AsmGeneration = struct {
                                     .to = .{ .Register = .R10 },
                                 },
                             });
-                            try self.compiledPassedInstrs.append(self.allocator, .{
-                                .binaryInstr = .{
-                                    .operator = .ADD,
-                                    .operand1 = .{.Register = .R10},
-                                    .operand2 = binaryInstr.operand2
-                                }
-                            });
+                            try self.compiledPassedInstrs.append(self.allocator, .{ .binaryInstr = .{ .operator = .ADD, .operand1 = .{ .Register = .R10 }, .operand2 = binaryInstr.operand2 } });
                         }
                     },
                     .MULTIPLY => {
@@ -464,26 +458,21 @@ pub const AsmGeneration = struct {
                                     .to = .{ .Register = .R11 },
                                 },
                             });
+                            try self.compiledPassedInstrs.append(self.allocator, .{ .binaryInstr = .{
+                                .operator = .MULTIPLY,
+                                .operand1 = binaryInstr.operand1,
+                                .operand2 = .{ .Register = .R11 },
+                            } });
                             try self.compiledPassedInstrs.append(self.allocator, .{
-                                .binaryInstr = .{
-                                    .operator = .MULTIPLY,
-                                    .operand1 = binaryInstr.operand1,
-                                    .operand2 = .{ .Register = .R11 },
-                                }
-                            });
-                            try self.compiledPassedInstrs.append(self.allocator, .{
-                                .Move = .{
-                                    .from = .{ .Register = .R11 },
-                                    .to = binaryInstr.operand2
-                                },
+                                .Move = .{ .from = .{ .Register = .R11 }, .to = binaryInstr.operand2 },
                             });
                         }
-                    }
+                    },
                 }
             },
         }
     }
-    
+
     pub fn fixInvalidMoveInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
         switch (instr) {
             .Move => |moveInstr| {

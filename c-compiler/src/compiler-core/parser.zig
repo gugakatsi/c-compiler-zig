@@ -18,7 +18,7 @@ const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
 
 const OperatorPrecedenceHelper = tokens_mod.OperatorPrecedenceHelper;
-const UuidGen = utilities.uuid;
+const UuidGen = utilities.uuid.UUID;
 
 // exp = Constant(int) | Unary(unary_operator, exp)
 // unary_operator = Complement | Negate
@@ -86,7 +86,7 @@ pub const Parser = struct {
 
         if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
-            const expr = try self.parseExpression();
+            const expr = try self.parseExpression(0);
             std.debug.print("Current token {any}", .{self.tokens[self.tokenCursor]});
             try self.expectAndAdvance(TokenType.SEMICOLON);
 
@@ -101,13 +101,13 @@ pub const Parser = struct {
     }
 
     // factor = <int> | <unop> <fctry> | "(" expr ")"
-    pub fn parseFactor(self: *Parser) !Expr {
+    pub fn parseFactor(self: *Parser) anyerror!Expr {
         const nextToken = self.peekCurrentToken() orelse {
             return error.ParserUnexpectedEOF;
         };
         if (nextToken.tokenType == TokenType.CONSTANT) {
             return Expr{ .Int = try self.parseInteger() };
-        } else if (nextToken.tokenType == TokenType.COMPLEMENT or nextToken.tokenType == TokenType.NEGATION_OP) {
+        } else if (nextToken.tokenType == TokenType.COMPLEMENT_OP or nextToken.tokenType == TokenType.NEGATION_OP) {
             const operator = try self.parseUnaryOp();
             const innerExpr = try self.parseFactor();
             const uid = self.uuid.getUid();
@@ -120,7 +120,7 @@ pub const Parser = struct {
             };
         } else if (nextToken.tokenType == TokenType.OPEN_PARENTH) {
             self.advance();
-            const innerExp = try self.parseExpression();
+            const innerExp = try self.parseExpression(0);
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             return innerExp;
         }
@@ -128,26 +128,30 @@ pub const Parser = struct {
     }
 
     // <exp> ::= <int>
-    pub fn parseExpression(self: *Parser, minPrec: i32) !Expr {
+    pub fn parseExpression(self: *Parser, minPrec: i32) anyerror!Expr {
         var left = try self.parseFactor();
-        var nextToken = self.peekCurrentToken() orelse {
-            return error.ParserUnexpectedEOF;
-        };
 
-        while (self.isTokenFromBinaryOpFamily(nextToken.tokenType) and self.operatorPrecMap.get(nextToken.tokenType) >= minPrec) {
+        while (true) {
+            const nextToken = self.peekCurrentToken() orelse break;
+
+            const prec = self.operatorPrecMap.getPrecedenceFor(nextToken.tokenType) orelse break;
+            if (prec < minPrec) break;
+
             const operator = try self.parseBinaryOp();
-            const right = try self.parseExpression(self.operatorPrecMap.get(nextToken.tokenType) + 1);
+            const right = try self.parseExpression(prec + 1);
 
-            // save exprs
             const leftId = self.uuid.getUid();
             const rightId = self.uuid.getUid();
+
             try self.ast.appendExpr(leftId, left);
             try self.ast.appendExpr(rightId, right);
 
-            // assign
-            left = Expr{ .BinaryOp = .{ .operator = operator, .right = rightId, .left = leftId } };
-            nextToken = self.peekCurrentToken() orelse {
-                return error.ParserUnexpectedEOF;
+            left = .{
+                .BinaryOp = .{
+                    .operator = operator,
+                    .left = leftId,
+                    .right = rightId,
+                },
             };
         }
 
@@ -165,13 +169,13 @@ pub const Parser = struct {
     // ASTERISK, // *
     // FORWARD_SLASH, // /
     // PERCENT_SIGN, // %
-    pub fn parseBinaryOp(self: *Parser) !Expr {
+    pub fn parseBinaryOp(self: *Parser) !BinaryOperator {
         const op = self.peekCurrentToken();
         self.advance();
 
         switch (op.?.tokenType) {
             .NEGATION_OP => {
-                return BinaryOperator.Substract;
+                return BinaryOperator.Subtract;
             },
             .PLUS_SIGN => {
                 return BinaryOperator.Add;
