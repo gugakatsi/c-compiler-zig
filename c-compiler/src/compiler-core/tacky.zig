@@ -34,6 +34,7 @@ pub const TackyFunction = struct {
 pub const TackyInstr = union(enum) {
     Return: TackyReturn,
     Unary: TackyUnaryOp,
+    BinaryOp: TackyBinaryOp,
 };
 
 pub const TackyNode = struct {};
@@ -119,11 +120,20 @@ pub const Tacky = struct {
             for (program.function.body) |instr| {
                 switch (instr) {
                     .Unary => |u| self.freeVal(u.dst),
+                    .BinaryOp => |b| self.freeVal(b.dst),
                     else => {},
                 }
             }
 
             self.allocator.free(program.function.body);
+        } else {
+            for (self.instructions.items) |instr| {
+                switch (instr) {
+                    .Unary => |u| self.freeVal(u.dst),
+                    .BinaryOp => |b| self.freeVal(b.dst),
+                    else => {},
+                }
+            }
         }
 
         self.instructions.deinit(self.allocator);
@@ -166,7 +176,8 @@ pub const Tacky = struct {
                 };
             },
             .UnaryOp => {
-                const src = try self.exprToTackyInstrs(self.tree.getExpr(expr.UnaryOp.expr) or error.TackyErrorNoExprWithIdDuringUnaryOp);
+                const unaryExpr = self.ast.getExpr(expr.UnaryOp.expr) orelse return error.TackyErrorNoExprWithIdDuringUnaryOp;
+                const src = try self.exprToTackyInstrs(unaryExpr);
                 const dstName = try self.globalTempVarRegistry.getTempVarName(self.allocator);
                 const dst = TackyVal{ .Var = TackyTempVar{
                     .name = dstName,
@@ -182,13 +193,15 @@ pub const Tacky = struct {
                 return dst;
             },
             .BinaryOp => {
-                const src1 = try self.exprToTackyInstrs(self.tree.getExpr(expr.BinaryOp.left) or error.TackyErrorNoExprWithIdDuringBinaryOp);
-                const src2 = try self.exprToTackyInstrs(self.tree.getExpr(expr.BinaryOp.right) or error.TackyErrorNoExprWithIdDuringBinaryOp);
+                const leftExpr = self.ast.getExpr(expr.BinaryOp.left) orelse return error.TackyErrorNoExprWithIdDuringBinaryOp;
+                const rightExpr = self.ast.getExpr(expr.BinaryOp.right) orelse return error.TackyErrorNoExprWithIdDuringBinaryOp;
+                const src1 = try self.exprToTackyInstrs(leftExpr);
+                const src2 = try self.exprToTackyInstrs(rightExpr);
                 const dstName = try self.globalTempVarRegistry.getTempVarName(self.allocator);
                 const dst = TackyVal{ .Var = TackyTempVar{
                     .name = dstName,
                 } };
-                const tackyOp = try self.convertUnaryOperator(expr.BinaryOp.operator);
+                const tackyOp = try self.convertBinaryOperator(expr.BinaryOp.operator);
                 try self.instructions.append(self.allocator, .{
                     .BinaryOp = .{
                         .operator = tackyOp,
@@ -208,7 +221,7 @@ pub const Tacky = struct {
             .Add => {
                 return TackyBinaryOperator.ADDITION;
             },
-            .Substract => {
+            .Subtract => {
                 return TackyBinaryOperator.SUBSTRACT;
             },
             .Divide => {
