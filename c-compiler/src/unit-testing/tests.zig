@@ -4,7 +4,8 @@ test {
     // _ = @import("./asm-gen-test.zig");
     // _ = @import("./lexer-test-1.zig");
     // _ = @import("./parser-test-1.zig");
-    _ = @import("./tacky-test-1.zig");
+    // _ = @import("./tacky-test-1.zig");
+    _ = @import("./asm-gen-test-1.zig");
 }
 
 test "test test" {

@@ -264,7 +264,7 @@ pub const AsmGeneration = struct {
                         .to = .{ .Register = .AX },
                     },
                 });
-                try self.instructions.append(self.allocator, .{.Cdq});
+                try self.instructions.append(self.allocator, AsmInstruction.Cdq);
                 try self.instructions.append(self.allocator, .{ .IDiv = .{
                     .operand = self.convertOperand(binary.src2),
                 } });
@@ -279,7 +279,7 @@ pub const AsmGeneration = struct {
                         .to = .{ .Register = .AX },
                     },
                 });
-                try self.instructions.append(self.allocator, .{.Cdq});
+                try self.instructions.append(self.allocator, AsmInstruction.Cdq);
                 try self.instructions.append(self.allocator, .{ .IDiv = .{
                     .operand = self.convertOperand(binary.src2),
                 } });
@@ -389,124 +389,162 @@ pub const AsmGeneration = struct {
     pub fn compilerPass(self: *AsmGeneration) !void {
         self.compiledPassedInstrs.clearRetainingCapacity();
 
-        const stack_instr_index = self.compiledPassedInstrs.items.len;
-        try self.compiledPassedInstrs.append(self.allocator, .{
-            .AllocateStack = .{ .bytes = 0 },
-        });
+        var pass1 = std.ArrayList(AsmInstruction).empty;
+        defer pass1.deinit(self.allocator);
 
-        for (self.instructions.items) |asmInstr| {
-            const fixedPseudo = try self.fixPseudoRegisters(asmInstr);
-            try self.fixInvalidMoveInstr(fixedPseudo);
+        var pass2 = std.ArrayList(AsmInstruction).empty;
+        defer pass2.deinit(self.allocator);
+
+        // Pass 1: pseudo -> stack
+        for (self.instructions.items) |instr| {
+            try pass1.append(self.allocator, try self.fixPseudoRegisters(instr));
         }
 
-        self.compiledPassedInstrs.items[stack_instr_index] = .{
+        // Pass 2: illegal mov mem->mem
+        for (pass1.items) |instr| {
+            try self.fixInvalidMoveInstrInto(instr, &pass2);
+        }
+
+        // Pass 3: illegal binary/idiv forms
+        for (pass2.items) |instr| {
+            try self.fixBinaryOpInstrInto(instr, &self.compiledPassedInstrs);
+        }
+
+        // Insert stack alloc at front after pseudo pass knows stack size.
+        try self.compiledPassedInstrs.insert(self.allocator, 0, .{
             .AllocateStack = .{
                 .bytes = self.pseudoIdRegistry.stackBytesNeeded(),
             },
-        };
+        });
     }
 
-    pub fn fixBinaryOpInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
+    pub fn fixBinaryOpInstrInto(
+        self: *AsmGeneration,
+        instr: AsmInstruction,
+        out: *std.ArrayList(AsmInstruction),
+    ) !void {
         switch (instr) {
-            .IDiv => {
-                const operandIsConst = switch (instr.IDiv.operand) {
-                    .Imm => true,
+            .IDiv => |idiv| {
+                switch (idiv.operand) {
+                    .Imm => {
+                        try out.append(self.allocator, .{
+                            .Move = .{
+                                .from = idiv.operand,
+                                .to = .{ .Register = .R10 },
+                            },
+                        });
+
+                        try out.append(self.allocator, .{
+                            .IDiv = .{
+                                .operand = .{ .Register = .R10 },
+                            },
+                        });
+                    },
+                    else => try out.append(self.allocator, instr),
+                }
+            },
+
+            .Binary => |b| {
+                const op1_stack = switch (b.operand1) {
+                    .Stack => true,
                     else => false,
                 };
-                if (operandIsConst) {
-                    try self.instructions.append(self.allocator, .{
+
+                const op2_stack = switch (b.operand2) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                // addl/subl cannot be mem -> mem
+                if ((b.operator == .ADD or b.operator == .SUBSTRACT) and op1_stack and op2_stack) {
+                    try out.append(self.allocator, .{
                         .Move = .{
-                            .from = self.convertOperand(instr.IDiv.operand),
+                            .from = b.operand1,
                             .to = .{ .Register = .R10 },
                         },
                     });
-                    try self.instructions.append(self.allocator, .{
-                        .IDiv = .{
-                            .operand = .{ .Register = .R10 },
+
+                    try out.append(self.allocator, .{
+                        .Binary = .{
+                            .operator = b.operator,
+                            .operand1 = .{ .Register = .R10 },
+                            .operand2 = b.operand2,
                         },
                     });
-                }
-            },
-            .BinaryOp => |binaryInstr| {
-                const from_is_stack = switch (binaryInstr.operand1) {
-                    .Stack => true,
-                    else => false,
-                };
 
-                const to_is_stack = switch (binaryInstr.operand2) {
-                    .Stack => true,
-                    else => false,
-                };
-
-                switch (binaryInstr.operator) {
-                    .ADD => {
-                        if (from_is_stack and to_is_stack) {
-                            try self.compiledPassedInstrs.append(self.allocator, .{
-                                .Move = .{
-                                    .from = binaryInstr.operand1,
-                                    .to = .{ .Register = .R10 },
-                                },
-                            });
-                            try self.compiledPassedInstrs.append(self.allocator, .{ .binaryInstr = .{ .operator = .ADD, .operand1 = .{ .Register = .R10 }, .operand2 = binaryInstr.operand2 } });
-                        }
-                    },
-                    .MULTIPLY => {
-                        if (to_is_stack) {
-                            try self.compiledPassedInstrs.append(self.allocator, .{
-                                .Move = .{
-                                    .from = binaryInstr.operand1,
-                                    .to = .{ .Register = .R11 },
-                                },
-                            });
-                            try self.compiledPassedInstrs.append(self.allocator, .{ .binaryInstr = .{
-                                .operator = .MULTIPLY,
-                                .operand1 = binaryInstr.operand1,
-                                .operand2 = .{ .Register = .R11 },
-                            } });
-                            try self.compiledPassedInstrs.append(self.allocator, .{
-                                .Move = .{ .from = .{ .Register = .R11 }, .to = binaryInstr.operand2 },
-                            });
-                        }
-                    },
+                    return;
                 }
+
+                // imull src, dst usually needs dst register if dst is memory in your design.
+                if (b.operator == .MULTIPLY and op2_stack) {
+                    try out.append(self.allocator, .{
+                        .Move = .{
+                            .from = b.operand2,
+                            .to = .{ .Register = .R11 },
+                        },
+                    });
+
+                    try out.append(self.allocator, .{
+                        .Binary = .{
+                            .operator = .MULTIPLY,
+                            .operand1 = b.operand1,
+                            .operand2 = .{ .Register = .R11 },
+                        },
+                    });
+
+                    try out.append(self.allocator, .{
+                        .Move = .{
+                            .from = .{ .Register = .R11 },
+                            .to = b.operand2,
+                        },
+                    });
+
+                    return;
+                }
+
+                try out.append(self.allocator, instr);
             },
+
+            else => try out.append(self.allocator, instr),
         }
     }
 
-    pub fn fixInvalidMoveInstr(self: *AsmGeneration, instr: AsmInstruction) !void {
+    pub fn fixInvalidMoveInstrInto(
+        self: *AsmGeneration,
+        instr: AsmInstruction,
+        out: *std.ArrayList(AsmInstruction),
+    ) !void {
         switch (instr) {
-            .Move => |moveInstr| {
-                const from_is_stack = switch (moveInstr.from) {
+            .Move => |m| {
+                const from_stack = switch (m.from) {
                     .Stack => true,
                     else => false,
                 };
 
-                const to_is_stack = switch (moveInstr.to) {
+                const to_stack = switch (m.to) {
                     .Stack => true,
                     else => false,
                 };
 
-                if (from_is_stack and to_is_stack) {
-                    try self.compiledPassedInstrs.append(self.allocator, .{
+                if (from_stack and to_stack) {
+                    try out.append(self.allocator, .{
                         .Move = .{
-                            .from = moveInstr.from,
+                            .from = m.from,
                             .to = .{ .Register = .R10 },
                         },
                     });
 
-                    try self.compiledPassedInstrs.append(self.allocator, .{
+                    try out.append(self.allocator, .{
                         .Move = .{
                             .from = .{ .Register = .R10 },
-                            .to = moveInstr.to,
+                            .to = m.to,
                         },
                     });
                 } else {
-                    try self.compiledPassedInstrs.append(self.allocator, instr);
+                    try out.append(self.allocator, instr);
                 }
             },
-            else => {
-                try self.compiledPassedInstrs.append(self.allocator, instr);
-            },
+            else => try out.append(self.allocator, instr),
         }
     }
 
