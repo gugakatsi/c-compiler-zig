@@ -22,10 +22,12 @@ pub const TOKENS = enum {
     EQUALS,
     NOT_EQUALS,
     EXCLAMATION_POINT,
-    AMPERSAND,
-    VERTICAL_BAR,
-    LESS,
-    MORE,
+    AMPERSANDS,
+    TWO_VERTICAL_BARS,
+    LESS_THAN,
+    GREATER_THAN,
+    LESS_THAN_OR_EQUAL,
+    GRAETER_THAN_OR_EQUAL,
 
     // BINARY OPS
     MINUS_SIGN,
@@ -33,6 +35,13 @@ pub const TOKENS = enum {
     ASTERISK, // *
     FORWARD_SLASH, // /
     PERCENT_SIGN, // %
+
+    // BITWISE OPS
+    BITWISE_AND,
+    BITWISE_OR,
+    BITWISE_XOR,
+    BITWISE_LEFT_SHIFT,
+    BITWISE_RIGHT_SHIFT,
 
     // Standart
     IDENTIFIER,
