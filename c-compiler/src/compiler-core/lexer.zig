@@ -327,7 +327,7 @@ pub const Lexer = struct {
                 '=' => {
                     self.advance();
                     return .{
-                        .tokenType = .GRAETER_THAN_OR_EQUAL,
+                        .tokenType = .GREATER_THAN_OR_EQUAL,
                         .word = self.inputContent[start..self.inputCursor],
                     };
                 },

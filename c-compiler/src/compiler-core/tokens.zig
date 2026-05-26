@@ -27,7 +27,7 @@ pub const TOKENS = enum {
     LESS_THAN,
     GREATER_THAN,
     LESS_THAN_OR_EQUAL,
-    GRAETER_THAN_OR_EQUAL,
+    GREATER_THAN_OR_EQUAL,
 
     // BINARY OPS
     MINUS_SIGN,
@@ -76,6 +76,15 @@ pub const OperatorPrecedenceHelper = struct {
         try self.precMap.put(TOKENS.PERCENT_SIGN, 50); // %
         try self.precMap.put(TOKENS.PLUS_SIGN, 45); // +
         try self.precMap.put(TOKENS.NEGATION_OP, 45); // -
+        // Logical rltnl
+        try self.precMap.put(TOKENS.LESS_THAN, 35); // -
+        try self.precMap.put(TOKENS.GREATER_THAN, 35); // -
+        try self.precMap.put(TOKENS.LESS_THAN_OR_EQUAL, 35); // -
+        try self.precMap.put(TOKENS.GRAETER_THAN_OR_EQUAL, 35); // -
+        try self.precMap.put(TOKENS.LOGICAL_EQUALS, 30); // -
+        try self.precMap.put(TOKENS.NOT_EQUALS, 30); // -
+        try self.precMap.put(TOKENS.AMPERSANDS, 10); // -
+        try self.precMap.put(TOKENS.TWO_VERTICAL_BARS, 5); // -
     }
 
     pub fn getPrecedenceFor(self: *OperatorPrecedenceHelper, operator: TOKENS) ?i32 {

@@ -110,7 +110,7 @@ pub const Parser = struct {
         };
         if (nextToken.tokenType == TokenType.CONSTANT) {
             return Expr{ .Int = try self.parseInteger() };
-        } else if (nextToken.tokenType == TokenType.COMPLEMENT_OP or nextToken.tokenType == TokenType.NEGATION_OP) {
+        } else if (nextToken.tokenType == TokenType.COMPLEMENT_OP or nextToken.tokenType == TokenType.NEGATION_OP or nextToken.tokenType == TokenType.EXCLAMATION_POINT) {
             const operator = try self.parseUnaryOp();
             const innerExpr = try self.parseFactor();
             const uid = self.uuid.getUid();
@@ -162,8 +162,7 @@ pub const Parser = struct {
     }
 
     pub fn isTokenFromBinaryOpFamily(self: *Parser, token: TokenType) bool {
-        _ = self;
-        return (token == TokenType.MINUS_SIGN or token == TokenType.PLUS_SIGN or token == TokenType.FORWARD_SLASH or token == TokenType.PERCENT_SIGN or token == TokenType.ASTERISK);
+        return self.operatorPrecMap.getPrecedenceFor(token) != null;
     }
 
     // BINARY OPS
@@ -192,6 +191,33 @@ pub const Parser = struct {
             .PERCENT_SIGN => {
                 return BinaryOperator.Remainder;
             },
+            .LOGICAL_EQUALS => {
+                return BinaryOperator.Equal;
+            },
+            .EQUALS => {
+                return BinaryOperator.Equal;
+            },
+            .NOT_EQUALS => {
+                return BinaryOperator.NotEqual;
+            },
+            .AMPERSANDS => {
+                return BinaryOperator.And;
+            },
+            .TWO_VERTICAL_BARS => {
+                return BinaryOperator.Or;
+            },
+            .LESS_THAN => {
+                return BinaryOperator.LessThan;
+            },
+            .GREATER_THAN => {
+                return BinaryOperator.GreaterThan;
+            },
+            .LESS_THAN_OR_EQUAL => {
+                return BinaryOperator.LessOrEqual;
+            },
+            .GREATER_THAN_OR_EQUAL => {
+                return BinaryOperator.GreaterOrEqual;
+            },
             else => {
                 return error.ParserErrorDuringBinaryOperatorParsing;
             },
@@ -208,6 +234,9 @@ pub const Parser = struct {
             },
             .NEGATION_OP => {
                 return UnaryOperator.NEGATE;
+            },
+            .EXCLAMATION_POINT => {
+                return UnaryOperator.NOT,
             },
             else => {
                 return error.ParserErrorDuringUnaryOperatorParsing;

@@ -119,6 +119,7 @@ pub const UnaryOperand = struct {
 };
 
 pub const UnaryOperator = enum {
+    NOT, // !
     COMPLEMENT, // ~
     NEGATE, // -
     DECREMENT, // -- (later)
@@ -128,6 +129,7 @@ pub const UnaryOperator = enum {
             .COMPLEMENT => "~",
             .NEGATE => "-",
             .DECREMENT => "--",
+            .NOT => "!",
         };
     }
 
