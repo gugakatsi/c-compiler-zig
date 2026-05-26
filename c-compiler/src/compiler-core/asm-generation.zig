@@ -562,6 +562,19 @@ pub const AsmGeneration = struct {
                     .operand = try self.fixOperandPseudo(unaryInstr.operand),
                 },
             },
+            .Binary => |b| .{
+                .Binary = .{
+                    .operator = b.operator,
+                    .operand1 = try self.fixOperandPseudo(b.operand1),
+                    .operand2 = try self.fixOperandPseudo(b.operand2),
+                },
+            },
+
+            .IDiv => |idivInstr| .{
+                .IDiv = .{
+                    .operand = try self.fixOperandPseudo(idivInstr.operand),
+                },
+            },
             else => instr,
         };
     }

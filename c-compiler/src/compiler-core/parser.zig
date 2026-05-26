@@ -36,18 +36,21 @@ pub const Parser = struct {
     operatorPrecMap: OperatorPrecedenceHelper,
 
     pub fn init(allocator: std.mem.Allocator, tokens: []const Token) Parser {
+        var prec = OperatorPrecedenceHelper.init(allocator);
+        prec.populatePrecMap() catch unreachable;
+
         return .{
             .allocator = allocator,
             .tokens = tokens,
             .tokenCursor = 0,
             .ast = Tree.init(allocator),
-            .operatorPrecMap = OperatorPrecedenceHelper.init(allocator),
+            .operatorPrecMap = prec,
             .uuid = .{},
         };
     }
-
     pub fn deinit(self: *Parser) void {
         self.ast.deinit();
+        self.operatorPrecMap.deinit();
     }
 
     pub fn parse(self: *Parser) !void {
