@@ -21,6 +21,11 @@ pub const TOKENS = enum {
     LOGICAL_EQUALS,
     EQUALS,
     NOT_EQUALS,
+    EXCLAMATION_POINT,
+    AMPERSAND,
+    VERTICAL_BAR,
+    LESS,
+    MORE,
 
     // BINARY OPS
     MINUS_SIGN,

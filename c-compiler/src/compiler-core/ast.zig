@@ -106,7 +106,7 @@ pub const BinaryOperand = struct {
     }
 };
 
-pub const BinaryOperator = enum { Add, Subtract, Multiply, Divide, Remainder };
+pub const BinaryOperator = enum { Add, Subtract, Multiply, Divide, Remainder, And, Or, Equal, NotEqual, LessThan, LessOrEqual, GreaterThan, GreaterOrEqual };
 
 // Unary OPS
 pub const UnaryOperand = struct {
