@@ -1,0 +1,76 @@
+program = Program(function_definition)
+function_definition = Function(identifier name, instruction* instructions)
+instruction = Mov(operand src, operand dst)
+    | Cmp(operand, operand)
+    | Jmp(identifier)
+    | JmpCC(cond_code, identifier)
+    | SetCC(cond_code, o)
+
+cond_code = E | NE | G | GE | L | LE
+
+----------------------------------------------------------------------
+
+
+JumpIfZero(val, target) -> 
+
+``
+Cmp(Imm(0), val)
+JmpCC(E, target)
+
+``
+
+Binary(GreaterThan, src1, src2, dst) -.
+
+``
+Cmp(src2, src1)
+Mov(Imm(0), dst)
+SetCC(G, dst)
+`` 
+
+For all the other relational operators, replace G with the appropriate
+condition code
+
+
+----------------------------------------------------------------------
+
+Unary(Not, src, dst) ->
+
+``
+Cmp(Imm(0), src)
+Mov(Imm(0), dst)
+SetCC(E, dst)
+``
+
+----------------------------------------------------------------------
+
+
+``
+Equal E
+NotEqual NE
+LessThan L
+LessOrEqual LE
+GreaterThan G
+GreaterOrEqual GE
+
+``
+
+
+----------------------------------------------------------------------
+
+
+Fixing Up the cmp Instruction:
+
+cmpl -4(%rbp), -8(%rbp) ->
+
+``
+movl -4(%rbp), %r10d
+cmpl %r10d, -8(%rbp)
+``
+
+cmpl %eax, $5
+
+``
+movl $5, %r11d
+cmpl %eax, %r11d
+``
+

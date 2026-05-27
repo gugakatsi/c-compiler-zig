@@ -12,6 +12,11 @@ const TackyReturn = tacky.TackyReturn;
 const TackyUnaryOperator = tacky.TackyUnaryOperator;
 const TackyBinaryOp = tacky.TackyBinaryOp;
 const TackyBinaryOperator = tacky.TackyBinaryOperator;
+const TackyCopy = tacky.TackyCopy;
+const TackyJump = tacky.TackyJump;
+const TackyJumpIfZero = tacky.TackyJumpIfZero;
+const TackyJumpIfNotZero = tacky.TackyJumpIfNotZero;
+const TackyLabel = tacky.TackyLabel;
 
 pub const AsmProgram = struct {
     function: AsmFunction,
@@ -26,6 +31,12 @@ pub const AsmInstruction = union(enum) {
     Move: AsmMoveInstr,
     Unary: AsmUnary,
     Binary: AsmBinaryOpInstr,
+    Jump: AsmJmpInstr,
+    JumpIfZero: AsmJmpCC,
+    JumpIfNotZero: AsmJmpCC,
+    Set: AsmSetCCInstr,
+    Cmp: AsmCmpInstr,
+    Label: AsmLabelInstr,
     IDiv: AsmIDivInstr,
     Cdq,
     AllocateStack: AllocateStack,
@@ -110,6 +121,38 @@ pub const AsmBinaryOperator = enum {
 
 pub const AsmIDivInstr = struct {
     operand: Operand,
+};
+
+pub const AsmCmpInstr = struct {
+    operand1: Operand,
+    operand2: Operand,
+};
+
+pub const AsmJmpInstr = struct {
+    identifier: []const u8,
+};
+
+pub const AsmJmpCC = struct {
+    condCode: AsmCondCode,
+    identifier: []const u8,
+};
+
+pub const AsmSetCCInstr = struct {
+    condCode: AsmCondCode,
+    operand: Operand,
+};
+
+pub const AsmLabelInstr = struct {
+    identifier: []const u8,
+};
+
+pub const AsmCondCode = enum = {
+    E,
+    NE,
+    G,
+    GE,
+    L,
+    LE
 };
 
 pub const ReturnInstr = struct {
@@ -250,8 +293,72 @@ pub const AsmGeneration = struct {
                 .Return => |ret| try self.genReturn(ret),
                 .Unary => |unary| try self.genUnary(unary),
                 .BinaryOp => |binary| try self.genBinary(binary),
+                .Copy => |copy| try self.genCopy(copy),
+                .Jump => |jmp| try self.genJump(jmp),
+                .JumpIfZero => |jmpIfZr| try self.genJumpIfZero(jmpIfZr),
+                .JumpIfNotZero => |jmpIfNtZr| try  self.genJumpIfNotZero(jmpIfNtZr),
+                .Label => |label| try self.genLabel(label),
             }
         }
+    }
+
+    pub fn genCopy(self: *AsmGeneration, copy: TackyJump) !void {
+        try self.instructions.append(.{
+            .Move = .{
+                .from = self.convertOperand(copy.operand1),
+                .to = self.convertOperand(copy.operand2)
+            };
+        });
+    }
+
+    pub fn genJump(self: *AsmGeneration, jmp: TackyJump) !void {
+        try self.instructions.append(.{
+            .Jump = {
+                .target = jmp.target,
+            }
+        });
+    }
+
+    pub fn genJumpIfZero(self: *AsmGeneration, jmp: TackyJumpIfZero) !void {
+        try self.instructions.append(.{
+            .Cmp = .{
+                .operand1 = .{
+                    .Imm = 0
+                },
+                .operand2 = self.convertOperand(jmp.condition),
+            }
+        });
+        try self.instructions.append(.{
+            .JumpIfZero = {
+                .condCode = AsmCondCode.E,
+                .target = jmp.target,
+            }
+        });
+    }
+
+    pub fn genJumpIfNotZero(self: *AsmGeneration, jmp: TackyJumpIfNotZero) !void {
+        try self.instructions.append(.{
+            .Cmp = .{
+                .operand1 = .{
+                    .Imm = 0
+                },
+                .operand2 = self.convertOperand(jmp.condition),
+            }
+        });
+        try self.instructions.append(.{
+            .JumpIfZero = {
+                .condCode = AsmCondCode.NE,
+                .target = jmp.target,
+            }
+        });
+    }
+
+    pub fn genLabel(self: *AsmGeneration, label: TackyLabel) !void {
+        try self.instructions.append(.{
+            .Label = {
+                .identifier = label.identifier,
+            }
+        });
     }
 
     pub fn genBinary(self: *AsmGeneration, binary: TackyBinaryOp) !void {
@@ -384,6 +491,32 @@ pub const AsmGeneration = struct {
             .NEGATE => .NEG,
             .COMPLEMENT => .NOT,
         };
+    }
+
+    pub fn convertRelationOperator(self: *AsmGeneration, operator: TackyBinaryOperator) !AsmCondCode {
+        switch(operator) {
+            .EQUAL => {
+                return AsmCondCode.EQUAL;
+            },
+            .NOT_EQUAL => {
+                return AsmCondCode.NOT_EQUAL;
+            },
+            .LESS_THAN => {
+                return AsmCondCode.LESS_THAN;
+            },
+            .LESS_OR_EQUAL => {
+                return AsmCondCode.LESS_OR_EQUAL;
+            },
+            .GREATER_THAN => {
+                return AsmCondCode.GREATER_THAN;
+            },
+            .GREATER_OR_EQUAL => {
+                return AsmCondCode.GREATER_OR_EQUAL;
+            }
+            else => {
+                return error.AsmGenErrorNoSuchRelationOperatorConversionToAsmCondCode;
+            }
+        }
     }
 
     pub fn compilerPass(self: *AsmGeneration) !void {
