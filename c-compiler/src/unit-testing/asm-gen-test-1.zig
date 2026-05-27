@@ -34,10 +34,10 @@ fn freeProgram(allocator: std.mem.Allocator, program: *TackyProgram) void {
 }
 
 test "Register toStr" {
-    try testing.expectEqualStrings("%eax", Register.AX.toStr());
-    try testing.expectEqualStrings("%edx", Register.DX.toStr());
-    try testing.expectEqualStrings("%r10d", Register.R10.toStr());
-    try testing.expectEqualStrings("%r11d", Register.R11.toStr());
+    try testing.expectEqualStrings("%eax", Register.AX.toStr(4));
+    try testing.expectEqualStrings("%edx", Register.DX.toStr(4));
+    try testing.expectEqualStrings("%r10d", Register.R10.toStr(4));
+    try testing.expectEqualStrings("%r11d", Register.R11.toStr(4));
 }
 
 test "Operand toStr immediate register pseudo stack" {

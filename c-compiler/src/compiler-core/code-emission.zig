@@ -62,6 +62,9 @@ pub const CodeEmission = struct {
             .Cdq => try self.writeCdqInstr(),
             .AllocateStack => |allocStack| try self.writeAllocStack(allocStack),
             .Ret => |ret| try self.writeRetInstr(ret),
+            else => {
+                return error.CodeEmissionErrorNoSuchInstrSupport;
+            },
         }
     }
 
@@ -84,7 +87,10 @@ pub const CodeEmission = struct {
         const w = self.asmCode.writer(self.allocator);
 
         var buf: [64]u8 = undefined;
-        const operand1_str = try instr.operand.toStr(&buf, 1); // 1 byte operand instead of default 4
+        const operand1_str = switch (instr.operand) {
+            .Register => |register| register.toStr(1),
+            else => try instr.operand.toStr(&buf),
+        };
 
         try w.print("    set{s} {s}\n", .{ self.convertAsmCondCode(instr.condCode), operand1_str });
     }

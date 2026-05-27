@@ -80,8 +80,8 @@ fn freeTackyProgram(allocator: std.mem.Allocator, prog: *TackyProgram) void {
 }
 
 test "Register toStr" {
-    try testing.expectEqualStrings("%eax", Register.AX.toStr());
-    try testing.expectEqualStrings("%r10d", Register.R10.toStr());
+    try testing.expectEqualStrings("%eax", Register.AX.toStr(4));
+    try testing.expectEqualStrings("%r10d", Register.R10.toStr(4));
 }
 
 test "Operand immediate toStr" {

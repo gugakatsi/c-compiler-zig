@@ -164,7 +164,7 @@ pub const Operand = union(enum) {
 
     pub fn toStr(self: *const Operand, buf: []u8) ![]const u8 {
         return switch (self.*) {
-            .Register => |reg| reg.toStr(),
+            .Register => |reg| reg.toStr(4),
             .Imm => |value| std.fmt.bufPrint(buf, "${d}", .{value}),
             .Pseudo => |pseudo| pseudo.toStr(),
             .Stack => |stack| stack.toStr(buf),
@@ -317,7 +317,7 @@ pub const AsmGeneration = struct {
     pub fn genJump(self: *AsmGeneration, jmp: TackyJump) !void {
         try self.instructions.append(self.allocator, .{
             .Jump = .{
-                .target = jmp.target,
+                .identifier = jmp.target,
             },
         });
     }
@@ -333,7 +333,7 @@ pub const AsmGeneration = struct {
         try self.instructions.append(self.allocator, .{
             .JumpCC = .{
                 .condCode = .E,
-                .target = jmp.target,
+                .identifier = jmp.target,
             },
         });
     }
@@ -349,7 +349,7 @@ pub const AsmGeneration = struct {
         try self.instructions.append(self.allocator, .{
             .JumpCC = .{
                 .condCode = .NE,
-                .target = jmp.target,
+                .identifier = jmp.target,
             },
         });
     }
@@ -531,12 +531,16 @@ pub const AsmGeneration = struct {
             .REMAINDER => {
                 return AsmBinaryOperator.REMAINDER;
             },
+            else => {
+                return AsmBinaryOperator.REMAINDER;
+            },
         };
     }
 
     pub fn convertUnaryOperator(self: *AsmGeneration, unaryOperator: TackyUnaryOperator) AsmUnaryOperator {
         _ = self;
         return switch (unaryOperator) {
+            .NOT => .NOT,
             .NEGATE => .NEG,
             .COMPLEMENT => .NOT,
         };

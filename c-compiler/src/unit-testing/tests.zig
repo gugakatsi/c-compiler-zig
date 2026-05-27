@@ -1,7 +1,7 @@
 const std = @import("std");
 
 test {
-    // _ = @import("./asm-gen-test.zig");
+    // _ = @import("./asm-gen-test-1.zig");
     // _ = @import("./lexer-test-1.zig");
     // _ = @import("./parser-test-1.zig");
     // _ = @import("./tacky-test-1.zig");
@@ -10,6 +10,8 @@ test {
     // _ = @import("./lexer-test-2.zig");
     // _ = @import("./parser-test-2.zig");
     // _ = @import("./tacky-test-2.zig");
+    // _ = @import("./asm-gen-test-2.zig");
+    _ = @import("./code-emission-test-3.zig");
 }
 
 test "test test" {
