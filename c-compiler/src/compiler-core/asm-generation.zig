@@ -147,14 +147,7 @@ pub const AsmLabelInstr = struct {
     identifier: []const u8,
 };
 
-pub const AsmCondCode = enum {
-    E,
-    NE,
-    G,
-    GE,
-    L,
-    LE
-};
+pub const AsmCondCode = enum { E, NE, G, GE, L, LE };
 
 pub const ReturnInstr = struct {
     pub fn toStr(self: *const ReturnInstr) []const u8 {
@@ -306,7 +299,7 @@ pub const AsmGeneration = struct {
                 .Copy => |copy| try self.genCopy(copy),
                 .Jump => |jmp| try self.genJump(jmp),
                 .JumpIfZero => |jmpIfZr| try self.genJumpIfZero(jmpIfZr),
-                .JumpIfNotZero => |jmpIfNtZr| try  self.genJumpIfNotZero(jmpIfNtZr),
+                .JumpIfNotZero => |jmpIfNtZr| try self.genJumpIfNotZero(jmpIfNtZr),
                 .Label => |label| try self.genLabel(label),
             }
         }
@@ -471,7 +464,6 @@ pub const AsmGeneration = struct {
                     .operand1 = .{ .Imm = 0 },
                     .operand2 = self.convertOperand(unary.src),
                 },
-
             });
 
             try self.instructions.append(self.allocator, .{
@@ -551,7 +543,8 @@ pub const AsmGeneration = struct {
     }
 
     pub fn convertRelationOperator(self: *AsmGeneration, operator: TackyBinaryOperator) !AsmCondCode {
-        switch(operator) {
+        _ = self;
+        switch (operator) {
             .EQUAL => {
                 return AsmCondCode.E;
             },
@@ -569,10 +562,10 @@ pub const AsmGeneration = struct {
             },
             .GREATER_OR_EQUAL => {
                 return AsmCondCode.GE;
-            }
+            },
             else => {
                 return error.AsmGenErrorNoSuchRelationOperatorConversionToAsmCondCode;
-            }
+            },
         }
     }
 
@@ -645,7 +638,7 @@ pub const AsmGeneration = struct {
                     else => false,
                 };
 
-                const op2_constant = switch(cmp.operand2) {
+                const op2_constant = switch (cmp.operand2) {
                     .Imm => true,
                     else => false,
                 };

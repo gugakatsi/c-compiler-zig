@@ -161,7 +161,7 @@ pub const Tacky = struct {
         return Tacky{
             .allocator = allocator,
             .globalTempVarRegistry = TempVarRegistry{},
-            .globalLabelVarRegistry = globalLabelVarRegistry{},
+            .globalLabelVarRegistry = LabelVarRegistry{},
             .instructions = std.ArrayList(TackyInstr).empty,
             .ast = tree,
             .tackyProgramOutput = null, // not .tackyProgram
@@ -292,7 +292,7 @@ pub const Tacky = struct {
     }
 
     pub fn genBinaryAnd(self: *Tacky, binary: BinaryOperand) !TackyVal {
-        const leftExpr = self.ast.getExpr(expr.BinaryOp.left) orelse return error.TackyErrorNoExprWithIdDuringBinaryOp;
+        const leftExpr = self.ast.getExpr(binary.left) orelse return error.TackyErrorNoExprWithIdDuringBinaryOp;
         const val1 = try self.exprToTackyInstrs(leftExpr);
         // V1 results and FalseLabel
         const falseLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator);
@@ -309,7 +309,7 @@ pub const Tacky = struct {
         // JumpIfZero
         try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = v1, .target = falseLabel.identifier } });
         // E2
-        const rightExpr = self.ast.getExpr(expr.BinaryOp.right) orelse return error.TackyErrorNoExprWithIdDuringBinaryOp;
+        const rightExpr = self.ast.getExpr(binary.right) orelse return error.TackyErrorNoExprWithIdDuringBinaryOp;
         const val2 = try self.exprToTackyInstrs(rightExpr);
         // V2 results
         const v2Name = try self.globalTempVarRegistry.getTempVarName(self.allocator);
@@ -333,21 +333,15 @@ pub const Tacky = struct {
         // Copy for v3
         try self.instructions.append(self.allocator, .{ .Copy = .{ .src = .{ .Constant = 1 }, .dst = v3 } });
         // Uncond Jump
-        try self.instructions.append(self.allocator, .{
-            .Jump = {
-                .target = endLabel.identifier,
-            }
-        });
+        try self.instructions.append(self.allocator, .{ .Jump = .{
+            .target = endLabel.identifier,
+        } });
         // False label append
-        try self.instructions.append(self.allocator, .{
-            .Label = falseLabel
-        });
-        // set v3 to 0 
+        try self.instructions.append(self.allocator, .{ .Label = falseLabel });
+        // set v3 to 0
         try self.instructions.append(self.allocator, .{ .Copy = .{ .src = .{ .Constant = 0 }, .dst = v3 } });
         // End Label
-        try self.instructions.append(self.allocator, .{
-            .Label = endLabel
-        });
+        try self.instructions.append(self.allocator, .{ .Label = endLabel });
         return v3;
     }
 
@@ -434,7 +428,7 @@ pub const Tacky = struct {
         });
 
         return v3;
-}
+    }
 
     pub fn convertBinaryOperator(self: *Tacky, operator: BinaryOperator) !TackyBinaryOperator {
         _ = self;

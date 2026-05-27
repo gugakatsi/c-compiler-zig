@@ -6,7 +6,8 @@ test {
     // _ = @import("./parser-test-1.zig");
     // _ = @import("./tacky-test-1.zig");
     // _ = @import("./asm-gen-test-1.zig");
-    _ = @import("./code-emission-test-2.zig");
+    // _ = @import("./code-emission-test-2.zig");
+    _ = @import("./lexer-test-2.zig");
 }
 
 test "test test" {

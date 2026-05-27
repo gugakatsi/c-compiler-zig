@@ -236,7 +236,7 @@ pub const Parser = struct {
                 return UnaryOperator.NEGATE;
             },
             .EXCLAMATION_POINT => {
-                return UnaryOperator.NOT,
+                return UnaryOperator.NOT;
             },
             else => {
                 return error.ParserErrorDuringUnaryOperatorParsing;

@@ -99,17 +99,17 @@ pub const Lexer = struct {
                 '-' => try self.negateOpFamily(),
                 // BINARY OPS
                 '+' => try self.plusOpFamily(),
-                '/' => try self.forwardSlashFamily(),
-                '*' => try self.asteriskFamily(),
-                '%' => try self.remainderFamily(),
+                '/' => self.forwardSlashFamily(),
+                '*' => self.asteriskFamily(),
+                '%' => self.remainderFamily(),
                 // LOGICAL and RELATION OPS
-                '!' => try self.exclamationFamily(),
-                '&' => try self.ampersandsFamily(),
-                '|' => try self.verticalBarFamily(),
-                '>' => try self.graeterThanFamily(),
-                '<' => try self.lessThanFamily(),
+                '!' => self.exclamationFamily(),
+                '&' => self.ampersandsFamily(),
+                '|' => self.verticalBarFamily(),
+                '>' => self.graeterThanFamily(),
+                '<' => self.lessThanFamily(),
                 // BITWISE OPS
-                '^' => try self.xorFamily(),
+                '^' => self.xorFamily(),
                 else => {
                     std.debug.print("[LEXER ERROR] invalid char: '{c}' in file: {s} \n", .{ c, self.inputFileName });
                     return error.LexerInvalidCharacterInCode;
@@ -266,7 +266,7 @@ pub const Lexer = struct {
         }
 
         return .{
-            .tokenType = .LOGICAL_NOT,
+            .tokenType = .EXCLAMATION_POINT,
             .word = "!",
         };
     }
@@ -279,7 +279,7 @@ pub const Lexer = struct {
             if (c == '&') {
                 self.advance();
                 return .{
-                    .tokenType = .AND,
+                    .tokenType = .AMPERSANDS,
                     .word = self.inputContent[start..self.inputCursor],
                 };
             }
@@ -316,26 +316,23 @@ pub const Lexer = struct {
         self.advance(); // consume first '='
 
         if (self.peek()) |c| {
-            switch (c) {
-                '>' => {
-                    self.advance();
-                    return .{
-                        .tokenType = .BITWISE_RIGHT_SHIFT,
-                        .word = self.inputContent[start..self.inputCursor],
-                    };
-                },
-                '=' => {
-                    self.advance();
-                    return .{
-                        .tokenType = .GREATER_THAN_OR_EQUAL,
-                        .word = self.inputContent[start..self.inputCursor],
-                    };
-                },
+            if (c == '>') {
+                self.advance();
+                return .{
+                    .tokenType = .BITWISE_RIGHT_SHIFT,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
+            } else if (c == '=') {
+                self.advance();
+                return .{
+                    .tokenType = .GREATER_THAN_OR_EQUAL,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
             }
         }
 
         return .{
-            .tokenType = .BITWISE_OR,
+            .tokenType = .GREATER_THAN,
             .word = self.inputContent[start..self.inputCursor],
         };
     }
@@ -345,26 +342,23 @@ pub const Lexer = struct {
         self.advance(); // consume first '='
 
         if (self.peek()) |c| {
-            switch (c) {
-                '<' => {
-                    self.advance();
-                    return .{
-                        .tokenType = .BITWISE_LEFT_SHIFT,
-                        .word = self.inputContent[start..self.inputCursor],
-                    };
-                },
-                '=' => {
-                    self.advance();
-                    return .{
-                        .tokenType = .LESS_THAN_OR_EQUAL,
-                        .word = self.inputContent[start..self.inputCursor],
-                    };
-                },
+            if (c == '<') {
+                self.advance();
+                return .{
+                    .tokenType = .BITWISE_LEFT_SHIFT,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
+            } else if (c == '=') {
+                self.advance();
+                return .{
+                    .tokenType = .LESS_THAN_OR_EQUAL,
+                    .word = self.inputContent[start..self.inputCursor],
+                };
             }
         }
 
         return .{
-            .tokenType = .BITWISE_OR,
+            .tokenType = .LESS_THAN,
             .word = self.inputContent[start..self.inputCursor],
         };
     }
@@ -412,7 +406,7 @@ pub const Lexer = struct {
         };
     }
 
-    pub fn forwardSlashFamily(self: *Lexer) !Token {
+    pub fn forwardSlashFamily(self: *Lexer) Token {
         // if (self.peekN(1)) |nextTok| {
         //     if (nextTok == '+') return error.LexerIncrementOpNotSupportedCurrently;
         // }
@@ -424,7 +418,7 @@ pub const Lexer = struct {
         };
     }
 
-    pub fn asteriskFamily(self: *Lexer) !Token {
+    pub fn asteriskFamily(self: *Lexer) Token {
         self.advance();
 
         return .{
@@ -433,7 +427,7 @@ pub const Lexer = struct {
         };
     }
 
-    pub fn remainderFamily(self: *Lexer) !Token {
+    pub fn remainderFamily(self: *Lexer) Token {
         self.advance();
 
         return .{
