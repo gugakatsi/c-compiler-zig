@@ -158,7 +158,7 @@ by tweaking the code from Listing 3-6, which gives us Listing 3-7.
 
 parse_exp(tokens, min_prec):
  left = parse_factor(tokens)
- next_token = peek(tokens)
+ next_token = peek(tokens)  
  while next_token is a binary operator and precedence(next_token) >= min_prec:
  operator = parse_binop(tokens)
  right = parse_exp(tokens, precedence(next_token) + 1)
