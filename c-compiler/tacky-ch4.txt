@@ -1,0 +1,67 @@
+<instructions for e1>
+v1 = <result of e1>
+JumpIfZero(v1, false_label)
+<instructions for e2>
+v2 = <result of e2>
+JumpIfZero(v2, false_label)
+result = 1
+Jump(end)
+Label(false_label)
+result = 0
+Label(end)
+
+--------------------------------------------------------------------
+
+Labels:
+
+- For example, you could use the string and_falseN as false_label
+in Listing 4-6, where N is the current value of a global counter.
+
+--------------------------------------------------------------------
+
+Zero flag (ZF) -
+ZF is set to 1 if the result of the last instruction was 0. It’s set to 0 if the
+result of the last instruction was nonzero.
+
+Sign flag (SF) - 
+Therefore,
+the sign flag tells us whether the result of the last instruction was positive or negative
+
+Overflow flag (OF) - 
+OF is set to 1 if the last instruction resulted in a signed integer overflow,
+and 0 otherwise
+
+• If a == b, then a - b is 0, so ZF is 1 and SF is 0.
+• If a > b, then a - b is a positive number, so both SF and ZF are 0.
+• If a < b, then a - b is a negative number, so SF is 1 and ZF is 0.
+
+-> because a - b could overflow, which would flip SF. Let’s consider how that impacts each case:
+
+a == b 1 0 0
+a > b, no overflow 0 0 0
+a > b, overflow 0 1 1
+a < b, no overflow 0 0 1
+a < b, overflow 0 1 0
+
+
+Conditional Set Instructions - 
+
+Instruction Meaning Flags
+sete Set byte if a == b ZF set
+setne Set byte if a != b ZF not set
+setg Set byte if a > b ZF not set and SF == OF
+setge Set byte if a ≥ b SF == OF
+setl Set byte if a < b SF != OF
+setle Set byte if a ≤ b ZF set or SF != OF
+
+
+Jump Instructions -
+
+``
+ addl $1, %eax
+ jmp foo
+ movl $0, %eax
+foo:
+ ret
+``
+
