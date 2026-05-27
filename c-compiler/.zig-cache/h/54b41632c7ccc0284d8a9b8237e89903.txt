@@ -1,6 +1,6 @@
 0
 15678 152706462 1760154801000000000 f0bdf7a0d76753ffab1319907ec69cf1 1 compiler/test_runner.zig
-579 10534534 1779914069362125457 519bd37981d33d6fb01203149be453d2 0 src/unit-testing/tests.zig
+579 10534534 1779915191463416584 e0f42bcf32f9650f90f9aefc5ebcde77 0 src/unit-testing/tests.zig
 22376 152725651 1760154801000000000 2d968f90418b6afe5ba91eaa2e18ba71 1 ubsan_rt.zig
 150 10534533 1779633601349746392 f750a67c5512fbdd626eb5e9990ad033 0 src/utilities/utilities.zig
 326 10534536 1779217474015798646 5c22b3ef71edb4ea7f7a4f47061f3cec 0 src/compiler-core/compiler.zig
@@ -837,8 +837,8 @@
 419 152725479 1760154801000000000 ed7dfc04a5d0c4f0853edb5414ce981e 1 std/os/linux/bpf/btf_ext.zig
 24293 152725480 1760154801000000000 0c7d3ee9ea8e698a843ee6039fd161c4 1 std/os/linux/bpf/helpers.zig
 3221 152725227 1760154801000000000 fda67b74062c7f535bb0a6d0f1fe74fb 1 std/crypto/codecs/asn1/der/ArrayListReverse.zig
-579 10534534 1779914069362125457 519bd37981d33d6fb01203149be453d2 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/unit-testing/tests.zig
-5240 10540143 1779914142579117542 69eb9d4e378aef551ebe2d35dcf0ebb5 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/unit-testing/code-emission-test-3.zig
+579 10534534 1779915191463416584 e0f42bcf32f9650f90f9aefc5ebcde77 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/unit-testing/tests.zig
+8972 10538923 1779801595496291926 6404a9c9893ce1debc200cb24925b646 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/unit-testing/code-emission-test-2.zig
 326 10534536 1779217474015798646 5c22b3ef71edb4ea7f7a4f47061f3cec 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-core/compiler.zig
 3655 10519453 1779820603283243695 d637aed1c539c02e938b64360695e0f6 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-core/ast.zig
 26527 10519449 1779914526886988503 fc82a2854b804f6a6c94eaab12b3579d 0 /Volumes/outerspace/Desktop-backup/c-compiler-zig/c-compiler/src/compiler-core/asm-generation.zig
