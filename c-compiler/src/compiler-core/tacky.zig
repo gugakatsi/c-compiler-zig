@@ -96,7 +96,7 @@ pub const TackyLabel = struct {
     identifier: []const u8,
 };
 
-pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, REMAINDER, NOT_EQUAL, EQUAL, LESS_THAN, GREATER_THAN, LESS_OR_EQUAL, GREATER_OR_EQUAL };
+pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, REMAINDER, AND, OR, NOT_EQUAL, EQUAL, LESS_THAN, GREATER_THAN, LESS_OR_EQUAL, GREATER_OR_EQUAL };
 
 pub const TempVarRegistry = struct {
     count: i64 = 0,
@@ -149,6 +149,7 @@ pub const LabelVarRegistry = struct {
 
 pub const Tacky = struct {
     allocator: std.mem.Allocator,
+    arena: std.heap.ArenaAllocator,
 
     globalTempVarRegistry: TempVarRegistry,
     globalLabelVarRegistry: LabelVarRegistry,
@@ -157,14 +158,18 @@ pub const Tacky = struct {
 
     ast: Tree,
 
-    pub fn init(allocator: std.mem.Allocator, tree: Tree) Tacky {
-        return Tacky{
-            .allocator = allocator,
-            .globalTempVarRegistry = TempVarRegistry{},
-            .globalLabelVarRegistry = LabelVarRegistry{},
-            .instructions = std.ArrayList(TackyInstr).empty,
+    pub fn init(parent_allocator: std.mem.Allocator, tree: Tree) Tacky {
+        _ = parent_allocator;
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        return .{
+            .arena = arena,
+            .allocator = arena.allocator(),
+            .globalTempVarRegistry = .{},
+            .globalLabelVarRegistry = .{},
+            .instructions = .empty,
             .ast = tree,
-            .tackyProgramOutput = null, // not .tackyProgram
+            .tackyProgramOutput = null,
         };
     }
 
@@ -177,30 +182,12 @@ pub const Tacky = struct {
 
     pub fn deinit(self: *Tacky) void {
         if (self.tackyProgramOutput) |program| {
-            for (program.function.body) |instr| {
-                switch (instr) {
-                    .Unary => |u| self.freeVal(u.dst),
-                    .BinaryOp => |b| self.freeVal(b.dst),
-                    .Copy => |c| self.freeVal(c.dst),
-                    .Label => |l| self.allocator.free(l.identifier),
-                    else => {},
-                }
-            }
-
             self.allocator.free(program.function.body);
         } else {
-            for (self.instructions.items) |instr| {
-                switch (instr) {
-                    .Unary => |u| self.freeVal(u.dst),
-                    .BinaryOp => |b| self.freeVal(b.dst),
-                    .Copy => |c| self.freeVal(c.dst),
-                    .Label => |l| self.allocator.free(l.identifier),
-                    else => {},
-                }
-            }
+            self.instructions.deinit(self.allocator);
         }
 
-        self.instructions.deinit(self.allocator);
+        self.arena.deinit();
     }
 
     pub fn convertToTacky(self: *Tacky) !void {
@@ -232,7 +219,7 @@ pub const Tacky = struct {
     // FIXME: fully tranform to expr ids instead of Expr copyieng or pointers!
     // FIXME: .Var = TempId(123)
     //
-    pub fn exprToTackyInstrs(self: *Tacky, expr: Expr) !TackyVal {
+    pub fn exprToTackyInstrs(self: *Tacky, expr: Expr) anyerror!TackyVal {
         switch (expr) {
             .Int => |int| {
                 return TackyVal{

@@ -9,6 +9,7 @@ test {
     // _ = @import("./code-emission-test-2.zig");
     // _ = @import("./lexer-test-2.zig");
     // _ = @import("./parser-test-2.zig");
+    // _ = @import("./tacky-test-2.zig");
 }
 
 test "test test" {
