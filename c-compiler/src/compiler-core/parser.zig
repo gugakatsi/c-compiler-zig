@@ -191,6 +191,9 @@ pub const Parser = struct {
             .PERCENT_SIGN => {
                 return BinaryOperator.Remainder;
             },
+            .EXCLAMATION_POINT => {
+                return BinaryOperator.Equal;
+            },
             .LOGICAL_EQUALS => {
                 return BinaryOperator.Equal;
             },
@@ -219,6 +222,7 @@ pub const Parser = struct {
                 return BinaryOperator.GreaterOrEqual;
             },
             else => {
+                std.debug.print("[ParserError] {any}", .{op});
                 return error.ParserErrorDuringBinaryOperatorParsing;
             },
         }

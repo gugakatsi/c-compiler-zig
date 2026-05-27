@@ -80,7 +80,7 @@ pub const OperatorPrecedenceHelper = struct {
         try self.precMap.put(TOKENS.LESS_THAN, 35); // -
         try self.precMap.put(TOKENS.GREATER_THAN, 35); // -
         try self.precMap.put(TOKENS.LESS_THAN_OR_EQUAL, 35); // -
-        try self.precMap.put(TOKENS.GRAETER_THAN_OR_EQUAL, 35); // -
+        try self.precMap.put(TOKENS.GREATER_THAN_OR_EQUAL, 35); // -
         try self.precMap.put(TOKENS.LOGICAL_EQUALS, 30); // -
         try self.precMap.put(TOKENS.NOT_EQUALS, 30); // -
         try self.precMap.put(TOKENS.AMPERSANDS, 10); // -

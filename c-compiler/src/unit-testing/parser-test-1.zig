@@ -66,8 +66,8 @@ test "parseFactor parses integer" {
     const toks = [_]Token{tok(.CONSTANT, "123")};
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseFactor();
@@ -82,8 +82,8 @@ test "parseFactor parses unary negation" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseFactor();
@@ -99,8 +99,8 @@ test "parseFactor parses unary complement" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseFactor();
@@ -118,8 +118,8 @@ test "parseFactor parses nested unary chain" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseFactor();
@@ -136,8 +136,8 @@ test "parseFactor parses parenthesized integer" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseFactor();
@@ -154,8 +154,8 @@ test "parseExpression parses addition" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseExpression(0);
@@ -174,8 +174,8 @@ test "parseExpression respects multiply precedence over add" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseExpression(0);
@@ -205,8 +205,8 @@ test "parseExpression parses parenthesized precedence override" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseExpression(0);
@@ -234,8 +234,8 @@ test "parseExpression parses left associative subtraction" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     const expr = try parser.parseExpression(0);
@@ -270,8 +270,8 @@ test "parseExpression parses all binary operator families" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     _ = try parser.parseExpression(0);
@@ -295,8 +295,8 @@ test "parse full function return binary expression" {
     try fullProgramExprTokens(expr_toks[0..], &toks);
 
     var parser = Parser.init(testing.allocator, toks.items);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     try parser.parse();
@@ -327,8 +327,8 @@ test "parse full function return nested unary binary expression" {
     try fullProgramExprTokens(expr_toks[0..], &toks);
 
     var parser = Parser.init(testing.allocator, toks.items);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     try parser.parse();
@@ -345,8 +345,8 @@ test "parse rejects missing expression after return" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     try testing.expectError(error.ParserMailFormedExpression, parser.parseStatement());
@@ -361,8 +361,8 @@ test "parse rejects missing closing parenthesis" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     try testing.expectError(error.ParserUnexpectedEOF, parser.parseFactor());
@@ -375,8 +375,8 @@ test "parse rejects malformed factor" {
     };
 
     var parser = Parser.init(testing.allocator, toks[0..]);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     try testing.expectError(error.ParserMailFormedExpression, parser.parseFactor());
@@ -394,8 +394,8 @@ test "parse rejects trailing tokens after function" {
     try toks.append(testing.allocator, tok(.CONSTANT, "999"));
 
     var parser = Parser.init(testing.allocator, toks.items);
-    try parser.operatorPrecMap.populatePrecMap();
-    defer parser.operatorPrecMap.deinit();
+    // try parser.operatorPrecMap.populatePrecMap();
+    // defer parser.operatorPrecMap.deinit();
     defer parser.deinit();
 
     try testing.expectError(error.ParserTrailingTokens, parser.parse());
