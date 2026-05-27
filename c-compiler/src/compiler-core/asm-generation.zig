@@ -32,8 +32,9 @@ pub const AsmInstruction = union(enum) {
     Unary: AsmUnary,
     Binary: AsmBinaryOpInstr,
     Jump: AsmJmpInstr,
-    JumpIfZero: AsmJmpCC,
+    JumpCC: AsmJmpCC,
     JumpIfNotZero: AsmJmpCC,
+    SetCC: AsmSetCCInstr,
     Set: AsmSetCCInstr,
     Cmp: AsmCmpInstr,
     Label: AsmLabelInstr,
@@ -146,7 +147,7 @@ pub const AsmLabelInstr = struct {
     identifier: []const u8,
 };
 
-pub const AsmCondCode = enum = {
+pub const AsmCondCode = enum {
     E,
     NE,
     G,
@@ -200,7 +201,16 @@ pub const Register = enum {
     R10,
     R11,
 
-    pub fn toStr(self: Register) []const u8 {
+    pub fn toStr(self: Register, byteCount: usize) []const u8 {
+        if (byteCount == 1) {
+            return switch (self) {
+                .AX => "%al",
+                .R10 => "%r10b",
+                .DX => "%dl",
+                .R11 => "%r11b",
+            };
+        }
+
         return switch (self) {
             .AX => "%eax",
             .R10 => "%r10d",
@@ -302,62 +312,60 @@ pub const AsmGeneration = struct {
         }
     }
 
-    pub fn genCopy(self: *AsmGeneration, copy: TackyJump) !void {
-        try self.instructions.append(.{
+    pub fn genCopy(self: *AsmGeneration, copy: TackyCopy) !void {
+        try self.instructions.append(self.allocator, .{
             .Move = .{
-                .from = self.convertOperand(copy.operand1),
-                .to = self.convertOperand(copy.operand2)
-            };
+                .from = self.convertOperand(copy.src),
+                .to = self.convertOperand(copy.dst),
+            },
         });
     }
 
     pub fn genJump(self: *AsmGeneration, jmp: TackyJump) !void {
-        try self.instructions.append(.{
-            .Jump = {
+        try self.instructions.append(self.allocator, .{
+            .Jump = .{
                 .target = jmp.target,
-            }
+            },
         });
     }
 
     pub fn genJumpIfZero(self: *AsmGeneration, jmp: TackyJumpIfZero) !void {
-        try self.instructions.append(.{
+        try self.instructions.append(self.allocator, .{
             .Cmp = .{
-                .operand1 = .{
-                    .Imm = 0
-                },
+                .operand1 = .{ .Imm = 0 },
                 .operand2 = self.convertOperand(jmp.condition),
-            }
+            },
         });
-        try self.instructions.append(.{
-            .JumpIfZero = {
-                .condCode = AsmCondCode.E,
+
+        try self.instructions.append(self.allocator, .{
+            .JumpCC = .{
+                .condCode = .E,
                 .target = jmp.target,
-            }
+            },
         });
     }
 
     pub fn genJumpIfNotZero(self: *AsmGeneration, jmp: TackyJumpIfNotZero) !void {
-        try self.instructions.append(.{
+        try self.instructions.append(self.allocator, .{
             .Cmp = .{
-                .operand1 = .{
-                    .Imm = 0
-                },
+                .operand1 = .{ .Imm = 0 },
                 .operand2 = self.convertOperand(jmp.condition),
-            }
+            },
         });
-        try self.instructions.append(.{
-            .JumpIfZero = {
-                .condCode = AsmCondCode.NE,
+
+        try self.instructions.append(self.allocator, .{
+            .JumpCC = .{
+                .condCode = .NE,
                 .target = jmp.target,
-            }
+            },
         });
     }
 
     pub fn genLabel(self: *AsmGeneration, label: TackyLabel) !void {
-        try self.instructions.append(.{
-            .Label = {
+        try self.instructions.append(self.allocator, .{
+            .Label = .{
                 .identifier = label.identifier,
-            }
+            },
         });
     }
 
@@ -394,8 +402,32 @@ pub const AsmGeneration = struct {
                     .Move = .{ .from = .{ .Register = .DX }, .to = self.convertOperand(binary.dst) },
                 });
             },
+            // Relational ops: == != > >= < <=
+            .NOT_EQUAL, .EQUAL, .GREATER_THAN, .GREATER_OR_EQUAL, .LESS_THAN, .LESS_OR_EQUAL => {
+                try self.instructions.append(self.allocator, .{
+                    .Cmp = .{
+                        // AT&T: cmpl rhs, lhs
+                        .operand1 = self.convertOperand(binary.src2),
+                        .operand2 = self.convertOperand(binary.src1),
+                    },
+                });
+
+                try self.instructions.append(self.allocator, .{
+                    .Move = .{
+                        .from = .{ .Imm = 0 },
+                        .to = self.convertOperand(binary.dst),
+                    },
+                });
+
+                try self.instructions.append(self.allocator, .{
+                    .SetCC = .{
+                        .condCode = try self.convertRelationOperator(binary.operator),
+                        .operand = self.convertOperand(binary.dst),
+                    },
+                });
+            },
+            //  // ADD, SUBSTRACT, MULTIPLY
             else => {
-                // ADD, SUBSTRACT, MULTIPLY
                 try self.instructions.append(self.allocator, .{
                     .Move = .{
                         .from = self.convertOperand(binary.src1),
@@ -433,6 +465,31 @@ pub const AsmGeneration = struct {
     // Mov(src, dst)
     // Unary(unary_operator, dst)
     pub fn genUnary(self: *AsmGeneration, unary: TackyUnaryOp) !void {
+        if (unary.operator == TackyUnaryOperator.NOT) {
+            try self.instructions.append(self.allocator, .{
+                .Cmp = .{
+                    .operand1 = .{ .Imm = 0 },
+                    .operand2 = self.convertOperand(unary.src),
+                },
+
+            });
+
+            try self.instructions.append(self.allocator, .{
+                .Move = .{
+                    .from = .{ .Imm = 0 },
+                    .to = self.convertOperand(unary.dst),
+                },
+            });
+
+            try self.instructions.append(self.allocator, .{
+                .SetCC = .{
+                    .condCode = .E,
+                    .operand = self.convertOperand(unary.dst),
+                },
+            });
+            return;
+        }
+
         const op = self.convertUnaryOperator(unary.operator);
         const src = self.convertOperand(unary.src);
         const dst = self.convertOperand(unary.dst);
@@ -496,22 +553,22 @@ pub const AsmGeneration = struct {
     pub fn convertRelationOperator(self: *AsmGeneration, operator: TackyBinaryOperator) !AsmCondCode {
         switch(operator) {
             .EQUAL => {
-                return AsmCondCode.EQUAL;
+                return AsmCondCode.E;
             },
             .NOT_EQUAL => {
-                return AsmCondCode.NOT_EQUAL;
+                return AsmCondCode.NE;
             },
             .LESS_THAN => {
-                return AsmCondCode.LESS_THAN;
+                return AsmCondCode.L;
             },
             .LESS_OR_EQUAL => {
-                return AsmCondCode.LESS_OR_EQUAL;
+                return AsmCondCode.LE;
             },
             .GREATER_THAN => {
-                return AsmCondCode.GREATER_THAN;
+                return AsmCondCode.G;
             },
             .GREATER_OR_EQUAL => {
-                return AsmCondCode.GREATER_OR_EQUAL;
+                return AsmCondCode.GE;
             }
             else => {
                 return error.AsmGenErrorNoSuchRelationOperatorConversionToAsmCondCode;
@@ -575,6 +632,55 @@ pub const AsmGeneration = struct {
                     },
                     else => try out.append(self.allocator, instr),
                 }
+            },
+
+            .Cmp => |cmp| {
+                const op1_stack = switch (cmp.operand1) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                const op2_stack = switch (cmp.operand2) {
+                    .Stack => true,
+                    else => false,
+                };
+
+                const op2_constant = switch(cmp.operand2) {
+                    .Imm => true,
+                    else => false,
+                };
+
+                if (op1_stack and op2_stack) {
+                    try out.append(self.allocator, .{
+                        .Move = .{
+                            .from = cmp.operand1,
+                            .to = .{ .Register = .R10 },
+                        },
+                    });
+                    try out.append(self.allocator, .{
+                        .Cmp = .{
+                            .operand1 = .{ .Register = .R10 },
+                            .operand2 = cmp.operand2,
+                        },
+                    });
+                    return;
+                } else if (op2_constant) {
+                    try out.append(self.allocator, .{
+                        .Move = .{
+                            .from = cmp.operand2,
+                            .to = .{ .Register = .R11 },
+                        },
+                    });
+                    try out.append(self.allocator, .{
+                        .Cmp = .{
+                            .operand1 = cmp.operand1,
+                            .operand2 = .{ .Register = .R11 },
+                        },
+                    });
+                    return;
+                }
+
+                try out.append(self.allocator, instr);
             },
 
             .Binary => |b| {
@@ -702,7 +808,18 @@ pub const AsmGeneration = struct {
                     .operand2 = try self.fixOperandPseudo(b.operand2),
                 },
             },
-
+            .Cmp => |c| .{
+                .Cmp = .{
+                    .operand1 = try self.fixOperandPseudo(c.operand1),
+                    .operand2 = try self.fixOperandPseudo(c.operand2),
+                },
+            },
+            .SetCC => |s| .{
+                .SetCC = .{
+                    .condCode = s.condCode,
+                    .operand = try self.fixOperandPseudo(s.operand),
+                },
+            },
             .IDiv => |idivInstr| .{
                 .IDiv = .{
                     .operand = try self.fixOperandPseudo(idivInstr.operand),

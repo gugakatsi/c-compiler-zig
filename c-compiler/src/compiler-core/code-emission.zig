@@ -53,11 +53,52 @@ pub const CodeEmission = struct {
             .Move => |mov| try self.writeMovInstr(mov),
             .Unary => |unary| try self.writeUnaryInstr(unary),
             .Binary => |binary| try self.writeBinaryInstr(binary),
+            .Jump => |jump| try self.writeJumpInstr(jump),
+            .JumpCC => |jumpCC| try self.writeJumpCCInstr(jumpCC),
+            .SetCC => |setCC| try self.writeSetCCInstr(setCC),
+            .Cmp => |cmp| try self.writeCmpInstr(cmp),
+            .Label => |label| try self.writeLabelInstr(label),
             .IDiv => |Idiv| try self.writeIDivInstr(Idiv),
             .Cdq => try self.writeCdqInstr(),
             .AllocateStack => |allocStack| try self.writeAllocStack(allocStack),
             .Ret => |ret| try self.writeRetInstr(ret),
         }
+    }
+
+    pub fn writeLabelInstr(self: *CodeEmission, instr: asmGen.AsmLabelInstr) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print(".L{s}:\n", .{instr.identifier});
+    }
+
+    pub fn writeJumpInstr(self: *CodeEmission, instr: asmGen.AsmJmpInstr) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print("    jmp .L{s}\n", .{instr.identifier});
+    }
+
+    pub fn writeJumpCCInstr(self: *CodeEmission, instr: asmGen.AsmJmpCC) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print("    j{s} .L{s}\n", .{ self.convertAsmCondCode(instr.condCode), instr.identifier });
+    }
+
+    pub fn writeSetCCInstr(self: *CodeEmission, instr: asmGen.AsmSetCCInstr) !void {
+        const w = self.asmCode.writer(self.allocator);
+
+        var buf: [64]u8 = undefined;
+        const operand1_str = try instr.operand.toStr(&buf, 1); // 1 byte operand instead of default 4
+
+        try w.print("    set{s} {s}\n", .{ self.convertAsmCondCode(instr.condCode), operand1_str });
+    }
+
+    pub fn writeCmpInstr(self: *CodeEmission, instr: asmGen.AsmCmpInstr) !void {
+        const w = self.asmCode.writer(self.allocator);
+
+        var buf1: [64]u8 = undefined;
+        var buf2: [64]u8 = undefined;
+
+        const operand1_str = try instr.operand1.toStr(&buf1);
+        const operand2_str = try instr.operand2.toStr(&buf2);
+
+        try w.print("    cmpl {s}, {s}\n", .{ operand1_str, operand2_str });
     }
 
     pub fn writeMovInstr(self: *CodeEmission, mov: asmGen.AsmMoveInstr) !void {
@@ -136,6 +177,30 @@ pub const CodeEmission = struct {
         return switch (operator) {
             .NOT => "notl",
             .NEG => "negl",
+        };
+    }
+
+    pub fn convertAsmCondCode(self: *CodeEmission, code: asmGen.AsmCondCode) []const u8 {
+        _ = self;
+        return switch (code) {
+            .E => {
+                return "e";
+            },
+            .NE => {
+                return "ne";
+            },
+            .L => {
+                return "l";
+            },
+            .LE => {
+                return "le";
+            },
+            .G => {
+                return "g";
+            },
+            .GE => {
+                return "ge";
+            },
         };
     }
 };
