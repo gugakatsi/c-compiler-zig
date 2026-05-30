@@ -1,0 +1,67 @@
+The Scoop on Scopes:
+
+~~
+ local variable’s scope begins at the point where that
+variable is declared. That means a variable’s scope can begin in the middle
+of a block.
+
+~~
+When you enter a new block, you can still use variables from the outer
+scope, as this code fragment illustrates:
+
+~~
+Being hidden is different from being out of scope, because a hidden
+variable can become visible again later in the program. Listing 7-3, which is
+almost identical to Listing 7-2, illustrates this distinction.
+
+~~
+
+
+------
+The Parser:
+
+~~
+| Compound(block)
+
+
+~~
+function_definition = Function(identifier name, block body)
+
+~~
+block = Block(block_item*)
+
+~~
+<function> ::= "int" <identifier> "(" "void" ")" <block>
+<block> ::= "{" { <block-item> } "}"
+
+
+------
+Variable Resolution:
+
+~~
+Resolving Variables in Multiple Scopes
+
+The state of the variable map changes in two cases. First, when a new
+variable is declared, we add it to the map, overwriting any existing variable
+with the same name. Second, when we exit a block, we revert to the same
+variable map we had before entering that block.
+
+~~
+To handle the second case, we’ll make a
+copy of the variable map whenever we enter a new block. As we process that
+block, we’ll add new entries to that copy of the map, leaving the variable
+map for the outer scope unchanged
+
+~~
+Updating the Variable Resolution Pseudocode:
+
+
+
+
+-------
+TACKY Generation:
+
+~~
+
+
+

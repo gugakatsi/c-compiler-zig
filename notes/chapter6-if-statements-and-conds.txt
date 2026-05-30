@@ -1,0 +1,84 @@
+conditionally run or skip over code, so we don’t need to change any stages
+after TACKY generation. Let’s get started!
+
+---------
+Lexer:
+
+- if A keyword indicating the start of an if statement
+- else A keyword indicating the start of the else clause in an if
+    statement
+- ? A question mark, the delimiter between the first and second
+operands in a conditional expression
+- : A colon, the delimiter between the second and third operands in
+a conditional expression
+
+---------
+The Parser:
+
+~~
+| If(exp condition, statement then, statement? else)
+
+~~
+Note that the AST definition in Listing 6-1 doesn’t have an else if construct, because an if statement can have at most one else clause. An else if
+clause is really just an else clause that contains another if statement. Take
+Listing 6-5 as an example.
+
+
+~~
+
+``
+<statement> ::= "return" <exp> ";"
+                | <exp> ";"
+                | "if" "(" <exp> ")" <statement> [ "else" <statement> ]
+                | ";"
+
+``
+
+~~
+PG 161 if-else parinsg !!
+
+~~
+The C standard clarifies that the first of these alternatives is correct;
+an else clause should always be grouped with the closest if statement.
+However, the grammar by itself doesn’t tell us which of these options to
+choose
+
+~~
+Whenever we parse an if statement,
+we’ll look for an else keyword right after the statement body; if we find
+one, we’ll go ahead and parse the else clause
+
+~~~~~
+Parsing Conditional Expressions:
+
+~~
+| Conditional(exp condition, exp, exp)
+
+~~
+<exp> ::= <factor> | <exp> <binop> <exp> | <exp> "?" <exp> ":" <exp>
+
+~~
+<exp> ::= <factor> | <exp> <binop> <exp> | <exp> "?" <exp> ":" <exp>
+
+~~
+
+
+
+--------
+Variable Resolution:
+
+~~
+Same
+
+
+--------
+TACKY Generation:
+
+~~
+
+
+--------
+Extra Credit: Labeled Statements and goto:
+
+~~
+
