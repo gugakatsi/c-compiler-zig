@@ -1,0 +1,156 @@
+
+~~
+But you have work to do first! You’ll update the lexer and parser to support all five new statements. Then, you’ll add a new semantic analysis pass,
+which we’ll call loop labeling
+
+~~
+The new statements in this chapter introduce a few edge cases and
+errors we’ll need to handle. We’ll briefly discuss each of these statements
+before we start on the lexer.
+
+---
+Loops and How to Escape Them
+
+~~
+First, we evaluate the statement’s controlling expression 1. If it’s 0 (that is,
+false), the loop ends and we move on to the next statement. If it’s nonzero,
+we execute the while loop body, then go back to the controlling expression,
+rinse, and repeat
+
+~~
+A loop body can,
+however, be a null statement, like in Listing 8-8.
+
+~~
+A break statement, like the one in Listing 8-9,
+jumps to the point just after the end of the loop
+
+~~
+A continue statement jumps to the point just after the last statement in
+the body of the enclosing loop. Consider the example in Listing 8-11.
+
+~~
+If a break or continue statement appears outside of a loop, like in
+Listing 8-13, compilation should fail.
+
+~~
+
+
+----------
+The Lexer
+
+~~
+New tokens:
+do
+while
+for
+break
+continue
+
+
+----------
+The Parser
+
+~~
+Break
+| Continue
+| While(exp condition, statement body)
+| DoWhile(statement body, exp condition)
+| For(for_init init, exp? condition, exp? post, statement body)
+
+
+~~
+The break and continue statements are as simple as it gets. The while and
+do statements are also relatively simple; both have a body and a controlling
+expression. The for statement is the most complex: it includes an initial
+clause, an optional controlling expression::
+
+for_init = InitDecl(declaration) | InitExp(exp?)
+
+~~
+That means you’ll need some way
+to attach these labels to the new statements in the AST. There are a few different options. One is to include a label argument for each new constructor,
+like this:
+
+ = --snip--
+ | Break(identifier label)
+ | Continue(identifier label)
+ | While(exp condition, statement body, identifier label)
+ | DoWhile(statement body, exp condition, identifier label)
+ | For(for_init init, exp? condition, exp? post, statement body, identifier label)
+
+
+~~
+<for-init> ::= <declaration> | [ <exp> ] ";"
+<statement> ::= "return" <exp> ";"
+ | <exp> ";"
+ | "if" "(" <exp> ")" <statement> [ "else" <statement> ]
+ | <block>
+ | "break" ";"
+ | "continue" ";"
+ | "while" "(" <exp> ")" <statement>
+ | "do" <statement> "while" "(" <exp> ")" ";"
+ | "for" "(
+ | ;   
+
+~~
+
+
+------------------
+Semantic Analysis:
+
+~~
+If it finds a break or continue statement outside of a loop, it will throw an error. During TACKY generation, we’ll use
+these annotations to convert each break and continue statement into a jump
+to the correct spot relative to its enclosing loop.
+
+~~
+Extending Variable Resolution:
+
+~~
+You’ll need to extend resolve_statement to traverse the five new statements
+you added in this chapter. You’ll treat while and do loops just like if statements, processing every substatement and subexpression recursively. 
+
+~~
+Loop Labeling:
+
+After resolving variables, we’ll traverse the program again, labeling each
+loop, break, and continue statement with an ID
+
+~~
+ Whenever we encounter a
+loop statement, we’ll generate a unique ID for it. Then, when we traverse
+the loop body, we’ll attach that same ID to any break and continue statements we encounter
+
+~~
+Implementing Loop Labeling::
+
+To implement this compiler pass, we pass the current loop ID along as an
+argument when we traverse the AST, much like we pass the variable map as
+an argument to resolve_statement, resolve_exp, and so on during the variable
+resolution pass
+
+
+
+----------------
+TACKY Generation:
+
+~~
+A break statement unconditionally jumps to some other point in the program, so we implement it with a single Jump instruction. The same is true for
+continue statements. The only question is where to jump to. The loop annotations we added in the last section help us answer that question.
+
+~~
+We’ll emit another Label as the final instruction for the whole loop; I’ll
+call this the break labe
+
+~~
+For example, if a loop is labeled loop0, its break and continue
+labels might be break_loop0 and continue_loop0.
+
+~~
+do Loops::
+
+-----------
+~~~~
+Extra Credit: switch Statements::
+
