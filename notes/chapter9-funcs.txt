@@ -1,0 +1,617 @@
+you’ll implement function calls
+and definitions according to the standard calling convention for Unix-like systems, which defines exactly how
+function calls should work at the assembly leve
+
+~~
+Calling conventions make
+it possible for binaries that were compiled separately (and might even have
+been written in different source languages) to interoperate
+
+~~
+In the semantic analysis stage, we’ll add a new type checking pass
+
+~~
+
+
+---------
+Declaring, Defining, and Calling Functions:
+
+~~
+A function definition is a declaration that includes a function
+body. (All function definitions are declarations, but not all declarations are
+definitions.)
+
+
+----
+Declarations and Definitions:
+
+~~
+A function declaration, like the one in Listing 9-1, must include the function’s return type, its name, and a type and name for each parameter.
+
+~~
+For now, a function’s return type and parameter types all have to be
+int. As we’ve already seen, if a function has no parameters, its parameter list
+is just the void keyword:
+
+~~
+A function definition looks just like the function declaration from
+Listing 9-1, plus a body. Listing 9-2 shows an example of a function
+definition.
+
+``
+int foo(int param1, int param2, int param3) {
+ return param1 + param2 + param3;
+}
+``
+
+~~
+You can declare the same function as many times as you like, but all
+the declarations must be compatible: the return type, parameter types, and
+number of parameters must be the same
+
+~~
+While it’s legal to declare a function multiple times, you cannot define
+a function more than once; if you did, when the function was called, there
+would be no way to tell which definition to execute.
+
+~~
+You can’t define a function in the body of another function, however.
+The C standard supports function definitions only at the top level
+
+~~
+In C17, the reference version of the C standard used in this book, old-style
+function definitions are an obsolescent feature. The C standard designates a
+feature obsolescent if it might be removed in the future and shouldn’t be used
+in new code. The next version of the standard, C23, does, in fact, remove this
+feature from the language.
+
+~~!!!
+Finally, we won’t implement function pointers, which are variables that hold the
+addresses of functions => If you want to implement function pointers on your own,
+I recommend waiting until we add arrays in Chapter 15 (PG 204)
+
+
+-------
+Function Calls:
+
+~~
+A function call consists of a function name followed by a sequence of commaseparated arguments, wrapped in parentheses:
+
+~~
+While the identifiers in a function declaration are called function
+parameters, the expressions passed into a function call are called function
+arguments.
+
+~~
+As Listing 9-7 illustrates, a function must be declared, but not necessarily defined, before it can be called.
+
+~~
+The definition of foo may appear later in the same file, or it may appear
+in a separate library. It’s up to the linker, not your compiler, to find the definition of every function your program calls. If it can’t find the definition,
+linking will fail.
+
+~~
+Call before declr:
+In practice, many compilers warn about programs that call undeclared
+functions, but don’t reject them. Our implementation is stricter and rejects
+programs like Listing 9-8 during semantic analysis
+
+-----------
+Identifier Linkage::
+
+~~
+Function and variable names are both identifiers. They exist in the same
+namespace and follow the same scoping rules
+
+~~
+Function names, like variable names, can be shadowed by other declarations in inner scopes. 
+
+~~
+In this chapter, all function identifiers have external linkage. Local
+variables, on the other hand, have no linkage. Section 6.2.2, paragraph 2,
+of the C standard says that “each declaration of an identifier with no linkage
+denotes a unique entity.” A local variable can’t refer to the same object as
+another local variable, and it can’t refer to the same thing as an identifier
+with external linkage, like a function name.
+
+~~
+
+--------------
+IDENTIFIER LINKAGE AT LINK TIME:
+
+~~
+Identifiers with external linkage become global symbols in the
+final assembly program. We’ve already encountered global symbols, which we
+declare with the .globl directive:
+
+~~
+Because main is global, the linker can resolve references to it that appear
+in other object files
+
+~~
+If an identifier has no linkage, the linker isn’t aware of it, because it doesn’t
+correspond to a symbol in the assembly program. It just corresponds to a stack
+address at some offset from RBP.
+
+~~
+
+
+---------------
+Compiling Libraries::
+
+~~
+In previous chapters, we could compile only stand-alone executables. Every
+source file we compiled defined a main function, which was the program’s
+entry point. Now that we can handle other functions, we should also be able
+to compile libraries, which don’t have an entry point.
+
+~~
+The gcc command accepts a -c command line flag that tells it not
+to invoke the linker; when this flag is present, it generates an object file
+instead of an executable. To work with the test suite, your compiler driver
+should recognize the -c flag as well. When it’s passed this flag, the compiler driver should first convert the source program to assembly as usual,
+then run the following command to convert the assembly program into an
+object file:
+``
+gcc -c ASSEMBLY_FILE -o OUTPUT_FILE
+``
+
+~~
+At this point, you might also want to extend your compiler driver to accept
+multiple input source files. The test suite doesn’t require this feature, but
+you’ll need it if you want to compile multifile programs. To handle multiple
+source files, your compiler driver should convert each one to assembly separately, then use the gcc command to assemble them and link them together.
+
+
+---------------
+The Lexer::
+
+~~
+,  A comma
+
+
+---------------
+The Parser::
+
+~~
+| FunctionCall(identifier, exp* args)
+
+~~
+The AST node for a function call includes the function name and a list
+of arguments. Each argument is an expression.
+
+~~
+declaration = FunDecl(function_declaration) | VarDecl(variable_declaration)
+variable_declaration = (identifier name, exp? init)
+
+~~
+function_definition = Function(identifier name, block body)
+
+~~
+Finally, we need to change the top-level definition of a program. Now,
+instead of a single main function, a program is a list of function definitions
+and declarations:
+
+program = Program(function_declaration*)
+
+~~
+
+
+--------------
+Semantic Analysis::
+
+~~
+Because both declarations of foo have external linkage, they refer to the
+same function, so they don’t conflict. Duplicate declarations of an identifier
+conflict only when they refer to different entities; when you use that identifier later in the same scope, there’s no way to tell which entity it should
+refer to.
+
+~~
+We also have a few other error cases to check for. We must validate that
+every declaration of a function has the same number of parameters and
+that no function is defined more than once. Also, we must validate that
+variables aren’t used as functions and that functions are called with the
+right number of arguments.
+
+~~
+Type checking::
+We’ll define a separate type checking pass to catch these errors. This
+pass will also build up a symbol table to store the type of every identifier in
+the program, along with a few other properties of identifiers that we need
+to track
+
+~~
+(This  is different from the symbol table in an object file, which the linker uses
+during symbol resolution)
+
+~~
+
+
+------------------
+Extending Identifier Resolution::
+
+~~
+As you build up your identifier map, don’t assume that functions
+always have external linkage and variables never do. That assumption holds
+right now, but it won’t in the next chapter.
+
+~~
+We’ll also update a couple of names in our pseudocode: we’ll change
+variable_map to identifier_map, and we’ll rename the from_current_block field
+in the identifier map to from_current_scope, since function declarations can
+appear outside of blocks, at the top level.
+
+~~
+Function Calls::
+
+~~
+First, we look up the function name in the identifier map to confirm
+that it’s in scope at this point in the program. Then, we replace this name
+with the new name from the identifier map
+
+~~
+Function Declarations::
+
+~~
+Now let’s consider function declarations. We can handle a function declaration in almost exactly the same way whether it appears in a block or at the
+top level. First, we add the function name to the current scope. Then, we
+process its parameters, adding them to a new inner scope. Finally, if there’s
+a function body, we process that too. Listing 9-19 illustrates how to resolve
+function declaration
+
+~~
+Before we update the identifier map, we need to make sure that we’re
+not illegally redeclaring an identifier 1. If the identifier isn’t already in
+scope, there’s no conflict.
+
+~~
+Multiple declarations of an identifier with
+external linkage can appear in the same scope. We already know the new
+declaration has external linkage because it’s a function declaration, so it’s
+legal as long as the old declaration has external linkage too. But if the old
+declaration has no linkage (because it declares a local variable), we’ll throw
+an error. The has_linkage attribute in the identifier map tells us whether an
+identifier has external linkage. (In the next chapter, it will track whether
+the identifier has any linkage at all, either internal or external.)
+
+
+~~
+Next, we resolve the parameter names. The list of function parameters
+in a declaration starts a new scope, so we make a copy of the identifier map
+to keep track of them 3. Parameter names can shadow names from the
+outer scope, but two parameters in the same function declaration can’t
+share a name. So, this is legal:
+
+~~
+The last step in Listing 9-19 is processing the function body, if there is
+one. We handle this with resolve_block, as usual; we just need to make sure
+to pass in inner_map so the function parameters will be in scope. The function name itself is also in scope because we added it to the outer map before
+making a copy; we’ll therefore be able to handle functions that call themselves recursively
+
+~~
+Local Declarations
+You can process local variable declarations exactly the same way as in previous chapters; just be sure to record in the identifier map that these declarations do not have linkage. To process a local function declaration, first
+check if it has a body. If it does, throw an error; otherwise, call resolve
+_function_declaration, which we defined in Listing 9-19.
+
+~~
+Top-Level Processing
+Finally, we need to put all this together to process a list of function declarations. Just process them in order, building up the identifier map as you
+go. Each function name you add will remain in scope as you process later
+function declarations. The parameter names and local variables in a function won’t be visible in later functions, because they were added to an
+inner scope.
+
+
+---------------
+Writing the Type Checker::
+
+~~
+The type checking pass validates that all declarations and uses of an
+identifier have compatible types. For example, if you declare that x is a variable, you can’t call it like a function:
+
+~~
+Remember that your symbol table will need to be accessible in later
+compiler passes. I recommend making the symbol table a global variable
+(or a singleton, depending on your implementation language) so that it’s
+easy to access from anywhere in the compiler. In our type checking pseudocode, the symbol table is an explicit argument to the typecheck_* functions 
+nstead of a global variable, for the sake of clarity. But in a real implementation, I’ve found that using a global variable is less cumbersome.
+
+
+
+
+----------------
+TACKY Generation:::
+
+~~
+Now that we’re sure the input program is valid, let’s convert it to TACKY.
+We’ll need to make a few changes to the TACKY IR. First, we need a new
+TACKY instruction to represent function calls. Second, we need to include
+parameters in TACKY function definitions. Finally, we’ll define a whole
+TACKY program as a list of functions instead of a single function. Listing 9-23
+shows the updated definition of the TACKY IR.
+
+~~
+program = Program(function_definition*)
+function_definition = Function(identifier, identifier* params, instruction* body)
+| FunCall(identifier fun_name, val* args, val dst)
+
+
+---------------
+Assembly Generation::
+
+~~
+We’re going to make two big changes to the TACKY-to-assembly conversion
+pass in this chapter: putting function parameters on the stack so they can
+be accessed in the function body and converting the new FunCall instruction
+to assembly
+
+~~
+Understanding Calling Conventions::
+
+~~
+A calling convention is a contract between the caller and callee about how a
+function will be called
+
+~~
+• How are arguments passed to the callee? Are they passed in registers or
+on the stack?
+• How is a function’s return value passed back to the caller?
+• Is the callee or caller responsible for removing arguments from the
+stack at the end of a function?
+• Which registers is the callee allowed to overwrite, and which does it
+need to preserve?
+
+~~
+A calling convention is part of a larger specification, called the application binary interface (ABI), that makes it possible to link object files that were
+built by different compilers
+
+~~
+As long as the object files all share the same
+ABI, they’ll be able to interoperate
+
+~~
+In addition to calling conventions, the
+ABI specifies how different C types are represented in memory, which will
+be important in Part II.
+
+~~
+Most of the other details that make up the ABI—
+like executable file formats—are handled by the assembler, linker, and
+operating system, so we don’t need to worry about them.
+
+~~
+If your compiler adheres to the calling conventions on your platform,
+you can compile programs that depend on the standard library and any
+other libraries you might want to use. You’ll be able to compile programs
+that make system calls and perform I/O operations.
+
+~~
+You still can’t compile
+the standard library itself—it relies on all sorts of language features that we
+haven’t implemented—but since it’s already compiled and lives on your system, you can link to it.
+
+~~
+Since we’re targeting macOS and Linux, we’ll
+use the System V calling convention.
+
+
+~~
+Calling Functions with the System V ABI::
+
+~~
+Argument passing::
+~~
+The first six integer arguments to a function are passed in the EDI,
+ESI, EDX, ECX, R8D, and R9D registers, in that order (64-bit integers
+are passed using these registers’ 64-bit names instead: RDI, RSI, RDX,
+RCX, R8, and R9). Any remaining arguments are pushed onto the stack
+in reverse order. For example, to implement the function call foo(a, b, c,
+d, e, f, g, h), you first copy variable a into EDI, then copy b into ESI,
+and so on, up to f. Then, you push h, the last argument, onto the stack.
+Finally, you push g onto the stack
+
+~~
+Return values::
+~~
+As we know, a function’s return value is passed in EAX (or RAX if
+you’re returning a 64-bit integer). The return value must be in EAX
+when the ret instruction is executed.
+
+~~
+Argument cleanup::
+~~
+After the callee returns, the caller removes any arguments from the
+stack. The callee does not clean up arguments.
+
+~~
+Caller-saved and callee-saved registers::
+~~
+f a register is caller-saved, the callee is allowed to overwrite it. The caller
+must therefore save the register’s value to the stack before issuing the
+call instruction if it will need it later. It can then pop that value off the
+stack after the function returns. (If the value in a register won’t be used
+after the function call, the caller doesn’t need to save it.) If a register is
+callee-saved, it must have the same contents when a function returns as it
+did at the start of the function. If the callee needs to use the register, it
+typically pushes the register’s value onto the stack during the function
+prologue, then pops it back off the stack during the function epilogue.
+Registers RAX, R10, R11, and all the parameter passing registers are
+caller-saved; the remaining registers are callee-saved
+
+~~
+Stack alignment::
+~~
+- The System V ABI requires the stack to be 16-byte aligned
+- . In other
+words, the address stored in RSP, the stack pointer, must be divisible
+by 16 when we issue a call instruction. The ABI imposes this requirement because some instructions require 16-byte-aligned operands. It’s
+easier to maintain the correct alignment of these operands if the stack
+is 16-byte aligned to begin with
+
+
+~~
+We’ll then push some registers and function arguments onto the stack;
+each of these will be 8 bytes. If the total number of registers and arguments
+pushed onto the stack is even, the stack will be 16-byte aligned after we’ve
+added all of them. If the number of registers and arguments on the stack
+is odd, we need to subtract 8 bytes from the stack pointer to get the right
+alignment.
+
+PG 230
+
+~~
+Pushing the last argument onto the stack first makes it easier to support variadic
+functions, or functions with a varying number of arguments. The most obvious
+example is printf, where the number of arguments depends on the format
+string you pass in. Because we push arguments onto the stack from right to left,
+the seventh argument (the first stack argument) will always be at 16(%rbp), no
+matter how many arguments we pass. This means a variadic function can easily iterate over its arguments without knowing the total number of arguments in
+advance: it can just increase the offset fr....
+
+~~
+We return to the caller with the ret instruction, which pops the return
+address off the stack and transfers control to that address. Figure 9-6 shows
+the state of the program after we return to the caller.
+
+
+------------
+Converting Function Calls and Definitions to Assembly::
+
+~~
+program = Program(function_definition*)
+| DeallocateStack(int)
+| Push(operand)
+| Call(identifier)
+reg = AX | CX | DX | DI | SI | R8 | R9 | R10 | R11
+
+~~
+
+-----------------
+Accessing Function Parameters in Assembly::
+
+~~
+At the start of a function, each parameter is stored in the register or stack
+location dictated by our calling convention. We could access function
+parameters in assembly code by referring directly to those locations
+
+~~
+It
+requires us to push parameter passing registers onto the stack just before
+function calls and pop them off again afterward, like we had to push and
+pop RDI before and after the call to fun in Listing 9-27. It also leads to
+conflicts with other instructions that use parameter passing registers::
+For
+example, idiv writes to the EDX register, potentially clobbering the function parameter stored there.
+
+~~
+We’ll take a different approach that bypasses these problems: at the
+start of each function body, we’ll copy each parameter from its calling 
+convention–defined register or memory address into a slot in the current
+function’s stack frame. Let’s look at a simple example. Listing 9-29 defines a
+function with one parameter.
+
+~~
+``
+int simple(int param) {
+ return param;
+}
+``
+
+~~
+When we generate the assembly for this function, we’ll include an extra
+Mov instruction at the start of the function body::
+``
+Mov(Reg(DI), Pseudo("param"))
+``
+
+~~
+Copying parameters onto the stack keeps code generation simple. We
+won’t need to save caller-saved registers before function calls or restore
+them afterward, because we use these registers only in very transient ways. 
+
+~~
+
+
+
+-----------------
+Implementing FunCall::
+
+~~
+The first step is to make sure the stack is properly aligned. We must
+do this before passing arguments on the stack
+
+~~
+if we add extra padding
+between the arguments and the callee’s stack frame, the callee won’t be
+able to find them. 
+
+~~
+Now,
+thanks to the parameter-copying trick from the previous section, we need
+to consider only arguments that are pushed onto the stack, not caller-saved
+registers. So, we just check how many arguments we’ll push onto the stack,
+then emit an AllocateStack instruction if that number is odd.
+
+~~
+Allocating Stack Space During Instruction Fix-Up
+We need to make one small adjustment to the instruction fix-up pass: we’ll
+change how we add AllocateStack to each function definition. First, we’ll
+look up the stack space needed by each function wherever we recorded it
+during pseudoregister replacement. Next, we’ll round that stack size up to 
+the next multiple of 16. Rounding up the size of the stack frame makes it
+easier to maintain the correct stack alignment during function calls.
+
+
+
+
+-----------------
+Code Emission:::
+
+~~
+Now we need to make sure the code emission stage can handle all our new
+instructions and operands. Most of this is pretty straightforward, but there
+are a few platform-specific details to consider
+
+~~
+As we’ve already seen, function names are prefixed with an underscore on macOS, but not on Linux.
+This applies in call instructions too, so on macOS you’ll emit
+
+~~
+On Linux, you’ll also call functions in external libraries differently
+from functions defined in the same file. If foo isn’t defined in the current
+translation unit, you’ll emit:
+``
+ call foo@PLT
+``
+
+
+~~
+PLT stands for procedure linkage table, a section in ELF executables.
+(ELF, short for Executable and Linkable Format, is the standard file format for
+object files and executables on Linux and most other Unix-like systems;
+macOS uses a different file format called Mach-O.)
+
+~~
+Programs use the PLT
+to call functions in shared libraries
+
+~~
+Shared libraries are a different story. When a program uses a shared
+library, the linker doesn’t copy the whole library into the executable. Instead,
+the library is loaded into memory separately at runtime.
+
+~~
+On Linux, to check whether a function was defined in the current
+translation unit—and therefore whether it requires the @PLT modifier—
+you’ll need to look it up in the symbol table. On macOS, which handles lazy
+binding slightly differently, you don’t need the @PLT modifier at all.
+
+~~
+
+
+
+---------------------------
+Calling Library Functions::
+
+~~
+
