@@ -1,0 +1,102 @@
+~~
+In this chapter, you’ll address these
+shortcomings by implementing the double type. This
+type uses a floating-point binary representation, which is
+totally different from the signed and unsigned integer
+representations we’ve seen so far
+~~
+The C standard also
+defines two other floating-point types, float and long
+double, but we won’t implement those in this book.
+
+~~
+We can’t just check
+the C standard, because many aspects of floating-point behavior are
+implementation-defined
+~~
+Instead, we’ll consult yet another standard, IEEE 754, to fill in most of the details that the C standard doesn’t specify. !!!!
+~~
+Our second major task is generating assembly code; we’ll need a whole new
+set of specialized assembly instructions and registers to operate on floatingpoint numbers.
+~~
+We’ll start with a quick look at the IEEE 754 standard, which defines
+the binary format of double and some other aspects of floating-point behavior.
+~~
+Then, we’ll consider all the ways that rounding error can creep into
+floating-point operations and decide how our implementation will handle
+them
+~~
+
+
+--------------------------
+IEEE 754, What Is It Good For?::
+
+~~
+The IEEE 754 standard specifies several floating-point formats and how
+to work with them
+~~
+It defines a set of floating-point operations, including
+basic arithmetic operations, conversions, and comparisons
+~~
+It also defines
+several rounding modes, which control how the results of these operations
+are rounded, and various floating-point exceptions, like overflow and division by zero
+
+~~
+Most C implementations provide command line options to control
+exactly how strictly they conform to IEEE 754!
+~~
+ and we’ll correctly handle most special
+values, but we’ll ignore floating-point exceptions and nondefault rounding modes.!!
+~~
+
+
+
+--------------------------
+The IEEE 754 Double-Precision Format::
+
+~~
+The System V x64 ABI tells us to represent double using the IEEE 754
+double-precision format, which is 64 bits wide.
+~~
+A number
+in this format has the value (–1)s
+ × f × 2e
+, except for a few special cases that
+we’ll discuss shortly.
+
+
+~~
+The significand f is a binary fraction, which is analogous to a decimal
+number
+~~
+
+
+
+
+------------------------
+Linking Shared Libraries::
+
+~~
+This chapter’s test suite uses functions from <math.h>, the standard math
+library. We’ll add a new command line option to the compiler driver that
+lets us link in shared libraries like <math.h>
+~~
+This option takes the form
+-l<lib>, where <lib> is the name of a library
+~~
+You should pass this option
+through to the gcc command to assemble and link the program, placing it
+after the names of any input assembly files in that command. For example,
+if your compiler is invoked with the command
+``
+./YOUR_COMPILER /path/to/program.c -lm
+``
+
+gcc /path/to/program.s -o /path/to/program -lm
+
+~~
+f you’re on macOS, you don’t need to add this new option, because the
+standard math library is linked in by default. You may want to add it anyway, though, since being able to link in shared libraries is generally useful.
+
+
