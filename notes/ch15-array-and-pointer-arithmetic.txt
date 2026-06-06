@@ -1,0 +1,185 @@
+~~
+n this chapter, you’ll implement array
+types. You’ll also add the main language
+features that programmers use to work
+with arrays: compound initializers, subscript
+operators, and pointer arithmetic.
+~~
+The type checker plays an especially critical role here. It will handle the
+implicit conversions from arrays to pointers and annotate the AST with the
+type information you’ll rely on to perform pointer arithmetic
+~~
+
+
+
+--------------
+Arrays and Pointer Arithmetic::
+~~
+Let’s define a few terms up front. In the last chapter, we divided every object
+type we knew about into two categories: arithmetic types and non-arithmetic
+types. Now we’ll introduce another distinction. A scalar type represents a
+single value
+~~
+An aggregate type represents a collection of values. 
+~~
+Arrays
+are aggregate types; so are structures, 
+
+
+
+--------------
+Array Declarations and Initializers::
+~~
+``
+int int_array[3];
+or
+double *(ptr_array[5]);
+``
+
+~~
+Both of these examples use scalar element types, but we can use aggregate element types too.:
+``
+long nested_array[3][2];
+``
+
+~~
+``
+long nested_array[3][2] = {{a, a + 1}, {3l, -4}, {foo(), 6}};
+``
+
+~~
+You can also leave an array uninitialized. If it has automatic storage
+duration, its initial value will be undefined. If it has static storage duration,
+it will be initialized to all zeros. In other words, we treat uninitialized arrays
+exactly like uninitialized scalar objects !!!
+
+
+
+-------------------
+Memory Layout of Arrays::
+~~
+At this point, it’s helpful to talk a bit about the memory layout of flat
+and multidimensional arrays.
+~~
+If you declare an array of n objects, those
+n objects will be laid out sequentially in memory
+~~
+Although the nested structure of three_arrays doesn’t impact its layout in memory, it does impact
+how you access individual array elements, as we’ll see shortly !!!
+
+
+--------------------
+Array-to-Pointer Decay::
+~~
+n fact, there are only two valid operations on objects of array
+type. First, we can get an array’s size with the sizeof operator, which we’ll
+implement in Chapter 17. Second, we can get its address with the & operator:
+~~
+The C standard (section 6.3.2.1, paragraph 3)
+provides the solution to this puzzle: “Except when it is the operand of the
+sizeof operator, or the unary & operator . . . an expression that has type
+‘array of type’ is converted to an expression with type ‘pointer to type’ that
+points to the initial element of the array object and is not an lvalue.”
+
+
+~~
+This implicit conversion from arrays to pointers is called array-to-pointer
+decay
+~~
+While we can’t do much with arrays, we can perform all sorts of useful
+operations on pointers. We’ve already implemented some of these operations, and we’ll add a few more in this chapter
+
+
+--------------------
+Pointer Arithmetic to Access Array Elements::
+~~
+Once we have a pointer to an array’s initial element, we’ll use pointer addition
+to produce pointers to its other elements.
+~~
+More generally, when we add an integer n to a pointer, the result is a
+pointer to another array element at the position n elements further along
+in the array
+~~
+The last point I want to emphasize is that subscripting and pointer
+arithmetic apply to all pointers, not just pointers that decayed from arrays.
+If a pointed-to object isn’t in an array, we’ll treat it like the sole element in a
+one-element array
+``
+int a = 5;
+int *ptr = &a;
+return ptr[0] == 5;
+``
+
+
+---------------------
+Even More Pointer Arithmetic::
+~~
+We can also compare pointers to array elements,
+``
+int arr[3] = {1, 2, 3};
+int *ptr = arr + 2;
+return ptr > arr;
+``
+
+
+---------------------
+Array Types in Function Declarations::
+~~
+A function can’t take arrays as parameters, either. Weirdly enough, the
+C standard lets you declare a function with array parameters, but it requires
+the compiler to adjust your function signature to take pointers instead. For
+example, the declaration
+``
+int foo(int array_of_three_elements[3]);
+``
+===>
+``
+int foo(int *array_of_three_elements);
+``
+
+The paper goes into more detail about how C’s pointer and array semantics have changed over time; you can read it at https://www.bell-labs.com/usr/
+dmr/www/chist.html.!!!!
+
+
+-----------------------
+Things We Aren’t Implementing::
+~~
+We won’t implement variable-length arrays, whose length is determined at runtime, like this one
+~~
+We’ll permit only constants as the dimensions in array declarations. We
+also won’t permit declarations of incomplete array types:
+~~
+C requires you to specify an array’s dimensions when you define it, but
+not when you declare it. However, we’ll require array dimensions in declarations as well as definitions.
+~~
+We won’t implement compound literals, which let you construct array
+objects (and other aggregate objects) outside of initializers:
+``
+int *p = (int []){2, 4};
+``
+
+~~
+We’ll take a much stricter approach. First of all, we’ll require
+braces around the initializers for each nested array. In other words, we’ll
+accept the declaration::
+``
+int arr[2][2] = {{1, 2}, {3, 4}};
+``
+~~
+but we’ll reject the following equivalent declaration, even though the C
+standard permits it:
+``
+int arr[2][2] = {1, 2, 3, 4};
+``
+
+
+~~
+However, we will allow compound initializers that don’t initialize every
+array element, like the following::
+``
+int arr[3] = {1, 2};
+``
+~~
+In this case, we’ll pad out any remaining elements with zeros; that’s the
+behavior the C standard requires. Now that we’ve clarified exactly what we
+will and won’t build, we can move on to the lexer
