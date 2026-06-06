@@ -1,0 +1,95 @@
+~~
+add a new type: long.
+This is a signed integer type, just like int;
+the only difference between the two types is
+the range of values they hold
+~~
+You’ll also add
+an explicit cast operation, which converts a value to a
+different type.
+~~
+We’ll track the types of constants and variables, attach type information to the AST, identify implicit casts and make
+them explicit, and determine the operand sizes for assembly instructions
+~~
+
+
+---------------
+Long Integers in Assembly::
+~~
+The C standard doesn’t specify the sizes of integer types, but the System
+V x64 ABI says that an int is 4 bytes and a long is 8.
+~~
+o wildly oversimplify
+things, C expressions with long operands are ultimately translated into
+assembly instructions on quadwords (8-byte operands)
+
+~~
+Most quadword instructions accept only 8-byte operands and produce
+8-byte results, just as most longword instructions accept only 4-byte operands and produce 4-byte results
+~~
+Expressions in C, on the other hand,
+often use several operand types at once or assign a value of one type to
+an object of a different type.
+~~
+During compilation, we’ll decompose these
+expressions into simple instructions that either take operands of a single
+type and produce results of the same type or explicitly perform type conversions.
+~~
+Luckily, the C standard tells us exactly where these type conversions occur!!!
+
+
+~~
+Type Conversions::
+~~
+Section 6.3.1.3, paragraph 1, of the C standard defines how to convert
+between integer types: “If the value can be represented by the new type, it
+is unchanged.”
+~~
+In other words, if some expression evaluates to, say, 3, and
+then you cast it to a different integer type, the result of that cast expression
+should still be 3.
+
+~~
+Because long is larger than int, we can safely cast any int to a long without changing its value
+~~
+ We’re using a two’s complement representation of
+signed integers, so we’ll cast from int to long using sign extension, which
+you learned about in Chapter 3. Specifically, we’ll use the movsx
+~~
+This instruction moves a 4-byte source into an 8-byte destination, sign extending the value into the destination’s upper 4 bytes.
+
+~~
+Converting a long to an int is trickier because it may be too large or too
+small to represent as an int.
+~~
+Paragraph 3 of section 6.3.1.3 goes on to tell
+us that when “the new type is signed and the value cannot be represented
+in it[,] either the result is implementation-defined or an implementationdefined signal is raised.”
+~~
+Our implementation will handle this conversion in the same way as GCC,
+as specified in its documentation: “For conversion to a type of width N,
+the value is reduced modulo 2^N to be within range of the type; no signal
+is raised” (https://gcc.gnu.org/onlinedocs/gcc/Integers-implementation.html). !!!!!!
+
+~~
+Reducing a value modulo 232 means adding or subtracting a multiple
+of 232 to bring it into the range of int. Here’s a quick example. The largest value you can represent as an int is 231 – 1, or 2,147,483,647. Suppose
+you need to convert the next largest integer value (231, or 2,147,483,648)
+from a long to an int. Subtracting 232 from this value gives you –231, or
+–2,147,483,648, which is the smallest value that int can represent.
+
+~~
+In practice, we’ll convert a long to an int by dropping its upper 4 bytes.
+If a long can be represented as an int, dropping those bytes won’t change its
+value
+
+
+
+
+~~
+Static Long Variables::
+~~
+Variables with static storage duration are defined in assembly in basically
+the same way regardless of their type, but there are a few small differences
+between static quadwords and longwords
+~~
