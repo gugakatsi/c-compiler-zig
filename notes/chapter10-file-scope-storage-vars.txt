@@ -1,0 +1,616 @@
+~~
+We’ll add support for
+variable declarations at file scope—that is, at the
+top level of a source file—and introduce the static and
+extern keywords. These keywords are storage-class specifiers
+that control a declaration’s linkage and the storage duration of the declared object (how long that object exists
+in memory).
+
+
+--------------
+All About Declarations::
+
+~~
+Every declaration in a source file has several properties we need to track,
+each of which we’ll examine in this section
+~~
+These include the declaration’s
+scope, its linkage, and whether it’s a definition as well as a declaration.
+~~
+We also need to track the storage duration of every variable
+in the program.
+
+
+
+~~
+The rules for determining these properties are baroque. They depend
+on whether an identifier refers to a function or variable, whether it’s
+declared at file scope or at block scope (inside a function body), and which
+storage-class specifier is applied to it
+
+~~
+The static specifier has two distinct
+meanings, which apply in different contexts
+~~
+The extern specifier has multiple, seemingly unrelated effects; these also depend on context
+
+~~
+(The other
+storage-class specifiers—auto, register, _Thread_local, and typedef—serve a
+hodgepodge of different purposes that I won’t get into here. We won’t be
+implementing those.)
+~~
+Basically, this part of the C standard is a mess, but
+we’ll do our best to wade through it.
+
+
+
+~~
+The terminology around declarations in C can be inconsistent, so I’ll
+spell out how I’m using a few terms before we get started::
+
+- file or source file is a preprocessed source file, referred to in the C standard (and the previous chapter) as a “translation unit.”
+- A static variable is a variable with static storage duration (discussed in
+    “Storage Duration” on page 212), not just a variable declared with the
+    static storage-class specifier. All variables with the static specifier are
+    static variables, but not all static variables are declared with that specifier.
+- An automatic variable is a variable with automatic storage duration (also
+    discussed in “Storage Duration”), as opposed to static storage duration. All the variables we encountered in earlier chapters were automatic variables.
+- An external variable is any variable with internal or external linkage, not
+    just a variable declared with the extern storage-class specifier. As we’ll
+    see, all external variables are also static variables, but not all static variables are external.
+
+
+
+-----------
+Scope::
+
+~~
+Functions and variables follow the same scoping rules
+~~
+Variables can be
+declared at either file scope or block scope, just like functions
+~~
+File scope
+variables, like functions and block scope variables, must be declared before
+they can be used and may be shadowed by later block scope identifiers.
+~~
+Since you already know the rules for determining an identifier’s scope,
+there’s not much more to say here.
+
+
+------------
+Linkage::
+
+~~
+Up to this point, function declarations have always had external linkage: 
+every declaration of a particular function name referred to the same function definition
+~~
+The local variable declarations we’ve seen so far had no
+linkage: different declarations of the same variable name always referred to
+different objects
+~~
+By default, variable declarations at file scope have external
+linkage, just like function declarations
+~~
+Whenever there are multiple file
+scope declarations of the same identifier, the compiler needs to either reconcile them, so they can all refer to the same thing, or throw an error.
+
+
+~~
+Using the static specifier, we can also declare functions and variables
+with internal linkage
+~~
+Internal linkage works like external linkage, except
+that declarations with internal linkage never refer to entities in other files. 
+
+~~
+Note that identifiers with internal linkage don’t shadow identifiers with
+external linkage, or vice versa. The declaration of bar in Listing 10-2 doesn’t
+shadow the definition at 2 in Listing 10-1; rather, that definition was never
+visible in Listing 10-2 to begin with, because no declaration in Listing 10-2
+refers to it. If an identifier is declared with both internal and external linkage in the same file, the behavior is undefined, and most compilers will
+throw an error
+
+
+~~
+Section 6.2.2 of the C standard lays out the rules for determining identifier linkage, which I’ll summarize here
+~~
+A declaration’s linkage depends
+on two things: what storage-class specifier it includes, if any, and whether
+it’s declared at block or file scope
+~~
+Function declarations with no storageclass specifier are always handled as though they include an extern specifier,
+which we’ll discuss momentarily
+~~
+If variable declarations with no storageclass specifier appear at block scope, they have no linkage. If they appear at
+file scope, they have external linkage.
+
+~~
+At file scope, the static specifier indicates that a function or variable
+has internal linkage
+~~
+At block scope, the static specifier controls storage
+duration, not linkage. 
+~~
+Variables declared with this specifier at block scope
+have no linkage, just like variables declared with no specifier
+~~
+It’s illegal to
+declare static functions at block scope, because functions don’t have storage duration.
+
+~~
+The extern specifier is more complicated
+~~
+If an identifier is declared
+with extern at a point where a prior declaration of that identifier is visible,
+and the prior declaration has internal or external linkage, the new declaration will have the same linkage as the previous one
+~~
+If no prior declaration
+is visible, or the prior declaration had no linkage, an extern declaration will
+have external linkage
+~~
+``
+int main(void) {
+ extern int a;
+ return a;
+}
+int a = 5;
+``
+~~
+The declaration of a inside main and the definition of a later in the file
+both have external linkage, so they refer to the same object. Therefore, main
+will return 5.
+
+~~
+You can use extern to bring a variable with external linkage back into
+scope if it’s shadowed by a local variable. Listing 10-5 shows how this works.
+``
+int a = 4;
+int main(void) {
+ int a = 3;
+ {
+ 1 extern int a;
+ return a;
+ }
+}
+
+``
+
+
+
+
+----------------
+Storage Duration::
+
+~~
+Storage duration is a property of variables; functions don’t have storage duration
+~~
+Section 6.2.4, paragraphs 1–2, of the C standard provides the following
+description: “An object has a storage duration that determines its lifetime. . . .
+The lifetime of an object is the portion of program execution during which
+storage is guaranteed to be reserved for it
+~~
+An object exists, has a constant
+address, and retains its last-stored value throughout its lifetime.
+
+
+
+~~
+In this chapter, we’ll consider two kinds of storage duration: automatic
+and static
+~~
+All the variables we saw in earlier chapters had automatic storage
+duration
+~~
+The lifetime of a variable with automatic storage duration starts
+when you enter the block where it’s declared and ends when you exit that
+block
+
+~~
+If a variable has static storage duration, on the other hand, its lifetime
+lasts for the entire duration of the program. Variables with static storage
+duration are initialized once, before the program starts, and their lifetime
+ends when the program exits.
+~~
+The rules for determining storage duration are simple: all variables
+declared at file scope have static storage duration, as do all variables declared
+at block scope with the static or extern keyword
+~~
+All variables declared at
+block scope without a storage-class specifier have automatic storage duration
+~~
+The standard also defines allocated storage duration, which we’ll discuss
+when we add support for malloc in Part II, and thread storage duration, which
+we won’t implement in this book.
+
+
+
+
+~~
+Because static variables are initialized before startup, their initializers
+must be constant. Listing 10-9 shows two file scope declarations, one of
+which has an invalid initializer.
+~~
+The C standard permits static variables to be initialized with constant expressions,
+like 1 + 1, because those can be computed at compile time. To make our lives a little
+easier, our compiler will support only constant values in initializers, not constant
+expressions
+
+
+
+
+--------------
+Definitions vs. Declarations::
+
+~~
+If a variable is defined, our assembly program will need to allocate storage for it and possibly initialize it
+~~
+If it’s declared but not defined,
+we won’t allocate storage for it;
+~~
+we’ll rely on the linker to find the definition
+in another object file
+~~
+Like a function, a variable can be declared many
+times but defined only once.
+
+
+~~
+It’s easy to recognize function definitions, because they have bodies.
+Figuring out what counts as a variable definition is a little trickier
+~~
+Let’s
+walk through the rules so you know which variable declarations are also
+definitions and which ones aren’t. 
+~~
+We’ll also discuss how (and when) to initialize variables that are defined without explicit initializers.
+
+~~
+First, every variable declaration with an initializer is a definition.
+~~
+This
+is unsurprising, since you can’t initialize a variable if you haven’t allocated
+storage for it
+~~
+Second, every variable declaration without linkage is a definition
+~~
+A variable declaration that didn’t have linkage and wasn’t a definition
+would be completely useless: a variable with no linkage can’t be declared
+more than once, so you’d have no way to define the variable elsewhere in
+the program.
+
+How we initialize a variable without linkage depends on its storage
+duration.
+~~
+Recall that local variables in previous chapters were allocated
+space on the stack, but not necessarily initialized.
+~~
+Local static variables, as
+we’ll see in a moment, are allocated space in a different memory segment,
+and they’re always initialized
+~~
+If no explicit initializer is provided, they’re
+initialized to zero
+
+
+~~
+If a variable declaration has the extern specifier and no initializer, it’s
+not a definition
+~~
+Note that extern variable declarations at block scope can’t
+have initializers.
+~~
+Therefore, they are never definitions
+~~
+(This is analogous to the fact that you can declare functions at block scope, but not define them.) 
+~~
+The declaration at the beginning of the listing brings three into scope,
+and the definition at the end of the listing determines its initial value, 3.
+The extern specifier also lets us declare variables that are defined in other
+files, like in Listing 10-11.
+~~
+Because external_var isn’t defined in this file, the compiler won’t allocate or initialize it. The linker will either find its definition in another file
+or throw an error.
+
+
+~~
+A variable declaration with internal or external linkage, no extern
+specifier, and no initializer is a tentative definition
+~~
+If a variable is tentatively defined, we’ll initialize it to zero
+~~
+If a file contains both a tentative definition and an explicitly initialized
+definition of the same variable, like in Listing 10-13, the explicit definition
+takes precedence.
+~~
+Although it’s illegal to define a variable more than once, having multiple tentative definitions of a variable is perfectly fine. Consider the file scope
+declarations in Listing 10-14.
+``
+int a;
+int a;
+extern int a;
+int a;
+``
+~~
+
+
+
+-----------------
+Error Cases::
+
+~~
+Conflicting Declarations::
+~~
+There are a bunch of ways that declarations can conflict
+~~
+Our compiler
+already detects some of them
+~~
+For example, it detects the error when two
+declarations of an identifier appear in the same local scope and at least one
+of them has no linkage. This is an error because you can’t resolve later uses
+of that identifier to a single entity
+
+~~
+As I mentioned earlier, it’s also an error to declare the same identifier
+with both internal and external linkage
+~~
+This is an issue even if the two declarations are in completely different parts of the source file
+
+~~
+Finally, two declarations of the same entity conflict if they have different types. Declaring an external variable and a function with the same
+name is illegal
+~~
+Because both declarations of foo have external linkage, they should
+refer to the same entity, but that’s impossible since one is a function declaration and one is a variable declaration. This program is therefore invalid.
+
+
+
+~~
+Multiple Definitions::
+~~
+ Having multiple definitions of an external variable is illegal
+too.
+~~
+ If an external variable is defined multiple times in the same file, your
+compiler should produce an error.
+~~
+If a function or variable is defined in
+more than one file, your compiler can’t catch the error, but the linker will.
+
+
+
+~~
+No Definitions::
+~~
+This kind of error applies to both functions and variables. If you use an
+identifier that’s declared but never defined, you’ll get an error at link time,
+when the linker tries to find the definition and fails. Because this is a linktime error, your compiler doesn’t need to detect it.
+
+~~
+Invalid Initializers::
+~~
+As we’ve already seen, the initializer for a static variable must be a constant.
+An extern declaration at block scope can’t have any initializer, not even a
+constant one.
+~~
+Restrictions on Storage-Class Specifiers::
+~~
+You can’t apply the extern or static specifier to function parameters or variables declared in for loop headers. You also can’t apply static to function
+declarations at block scope. (You can apply extern to them, but it doesn’t do
+anything.)
+
+
+----------
+Linkage and Storage Duration in Assembly::
+
+~~
+As we extend each stage of the compiler—especially the semantic analysis
+stage—it will be helpful to understand how the concepts we covered in the
+previous section translate into assembly
+
+~~
+Linkage is pretty straightforward: if an identifier has external linkage, we’ll emit a .globl directive for the corresponding assembly label
+~~
+If an
+identifier doesn’t have external linkage, we won’t emit a .globl directive
+~~
+The
+.globl directive applies the same way to both function and variable names.
+
+
+~~
+Now let’s talk storage duration
+~~
+The variables we dealt with in earlier
+chapters, which had automatic storage duration, all lived on the stack
+~~
+Static variables live in a different part of memory, the data section. 
+~~
+ (Some static variables live in the closely related BSS section, which I’ll discuss in a moment.)
+~~
+Like the stack, the data section is a region in memory that the program can
+read from and write to.
+~~
+However, while the stack is divided into frames, which are managed by
+a well-established calling convention, the data section is one big chunk of
+memory that exists regardless of what function you’re in
+~~
+This makes the
+data section the ideal place to store variables with static storage duration: 
+objects in the data section won’t be deallocated or overwritten when we call
+and return from functions.
+~~
+We don’t have dedicated registers like RSP or
+RBP that point to particular spots in the data section, and we don’t need
+them
+~~
+as you’ll see in a moment, we can refer to variables in this section by
+name instead.
+
+
+~~
+By default, the assembler writes to the text section, which is the region
+of memory that holds machine instructions.
+~~
+. The .data directive tells the
+assembler to start writing to the data section instead.
+~~
+
+
+
+~~
+The first line of Listing 10-17 indicates that we’re writing to the data
+section. The .align directive on the next line determines the alignment of
+the next value we write
+~~
+a 4-byte alignment means that this value’s address
+in bytes must be divisible by 4.
+
+~~
+The meaning of the .align directive varies
+by platform. On Linux, .align n produces an n-byte alignment. On macOS,
+.align n produces a 2n-byte alignment
+~~
+hat means .align 4 results in the
+next value being 4-byte aligned on Linux and 16-byte aligned on macOS.
+
+
+
+~~
+The third line is a label; you can label locations in the data section just
+like locations in the text section.
+~~
+Finally, the last line writes the 32-bit integer 3 to the current section; 
+~~
+this is the data section because of the earlier
+.data directive. Since long means 32 bits in x64 assembly, the .long directive
+always writes a 32-bit integer
+~~
+(Recall that the l suffix on instructions with
+32-bit operands, like movl, stands for long.)
+
+
+~~
+Like any other label, the var label is internal to this object file by
+default.
+~~
+We could include the .globl directive to make it visible in other
+object files too:
+``
+ .globl var
+``
+
+~~
+I mentioned earlier that some static variables are stored in the BSS section. (For obscure historical reasons, BSS stands for Block Started by Symbol.) 
+~~
+This section works almost exactly like the data section, except that it holds
+only variables that are initialized to zero.
+~~
+This is a trick to save space on
+disk; an executable or object file needs to record only the size of the BSS
+section, not its contents, because its contents are all zeros.
+``
+.bss
+ .align 4
+var:
+ .zero 4
+``
+
+~~
+Second, we
+use the .zero n directive to write n bytes of zeros.
+~~
+We use the .align directive, declare a label,
+and include or omit the .globl directive in exactly the same way whether
+we’re dealing with the data or BSS section.
+
+
+~~
+Finally, let’s see how to refer to labels from the data section in assembly
+instructions. This line writes the immediate value 4 to the memory address
+labeled var:
+``
+movl $4, var(%rip)
+``
+
+
+~~
+Operands like var(%rip) use RIP-relative addressing, which refers to memory addresses relative to the instruction pointer
+~~
+We obviously can’t refer
+to symbols in the data section relative to RBP and RSP, the way we refer to
+stack variables.
+~~
+We also can’t replace them with absolute addresses at link
+time, because we’re compiling position-independent code, which can be
+loaded into any spot in program memory
+~~
+Instead, we use the RIP register,
+which holds the address of the current instruction in the program’s text
+section, to calculate the address of a variable like var in the program’s
+data section
+
+
+~~
+The details of RIP-relative addressing are involved, so I won’t go into
+them here
+~~
+
+
+`~~~!!!!
+The details of RIP-relative addressing are involved, so I won’t go into
+them here. Instead, I’ll once again recommend Eli Bendersky’s excellent
+blog posts on position-independent code, which I provided links to in
+Chapter 1’s “Additional Resources” on page 21.
+
+
+
+~~
+THE GLOBAL OFFSET TABLE
+
+~~
+There are actually two ways to find a static variable’s address in positionindependent code
+~~
+The first is RIP-relative addressing
+~~
+The second involves
+looking up the address in the global offset table (GOT).
+~~
+Programs typically
+use the GOT to access variables in dynamically linked libraries because these
+variables’ addresses may be too far from the current instruction pointer for RIPrelative addressing to represent.
+~~
+Our implementation won’t use the GOT, since
+it’s more complicated than RIP-relative addressing
+~~
+On macOS, this means you
+won’t be able to compile code that accesses global variables defined in the
+standard library or other dynamically linked libraries.
+~~
+On Linux, the impact is
+somewhat different: you can still compile executables that access global variables defined in dynamically linked libraries, but you can’t compile dynamically
+linked libraries that use global variables, even if the variables are defined in the
+same library you’re trying to compile. 
+~~
+On Linux, the impact is
+somewhat different: you can still compile executables that access global variables defined in dynamically linked libraries, but you can’t compile dynamically
+linked libraries that use global variables, even if the variables are defined in the
+same library you’re trying to compile. 
+~~
+
+
+~~!!!
+o understand
+why things work this way on Linux, you’ll need to get deep into the inner workings of the linker and loader. For more details, see MaskRay’s blog post “Copy
+Relocations, Canonical PLT Entries and Protected Visibility” (https://maskray.me/
+blog/2021-01-09-copy-relocations-canonical-plt-entries-and-protected).
+
+
+~~!!!
+If you want to extend your compiler to use the GOT, I recommend waiting
+until we implement pointers in Chapter 14 so that you have a solid grasp of
+how to work with memory addresses in assembly
+
+
