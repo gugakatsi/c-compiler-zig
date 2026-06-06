@@ -1,0 +1,194 @@
+~~
+In this chapter, you’ll implement pointer types, which represent memory
+addresses
+~~
+You’ll also add two new operators for working with pointers:
+the address operator, &, and the dereference operator, *
+~~
+
+
+----------------
+Objects and Values::
+~~
+Objects and values have come up in earlier chapters, but I never precisely
+defined either term or explained how they differ from each other. You can
+think of a value as a sequence of bits with a type
+~~
+An object is a location in memory that contains a value
+~~
+From the programmer’s perspective, every
+object has a memory address, which is fixed throughout its lifetime, and a
+value, which you can update using an assignment expression
+~~
+(In practice,
+some objects may be stored in registers rather than memory, and you can’t
+update every object’s value, but we can ignore those exceptions for now.)
+
+
+
+~~
+In Chapter 5, I described an lvalue as an expression that can appear on
+the left side of an assignment expression. Now we can use the more precise
+definition from section 6.3.2.1, paragraph 1, of the C standard:
+~~
+An lvalue
+is an expression . . . that potentially designates an object.” (Note that an
+lvalue is not a value, in spite of its name; it’s an expression.)
+~~
+Evaluating a
+non-lvalue expression produces a value. 
+~~
+according to
+section 5.1.2.3, paragraph 2, of the standard. If an expression designates an
+object, you can assign to it. Otherwise, you can’t
+
+
+
+
+~~
+When you use an object in an expression like x + 1, you’re actually
+using its current value. But when you assign to an object, you don’t care about
+its current value, which you’re just going to overwrite; 
+~~
+ you care about its
+location, which you’re trying to write to.
+~~
+In other words, if x is a variable
+of type int, you sometimes treat it like a value of type int and sometimes
+like a container where you can store a value of type int
+
+
+
+~~
+he C standard
+refers to the first case, where you use an object’s value in an expression, as
+lvalue conversion.
+~~
+This is a “conversion” in the sense that you’re converting
+an lvalue, which designates an object, into an ordinary value
+~~
+If it appears
+anywhere else in an expression, it does. For example, x is an lvalue in the
+expressions x = 3 and y = &x, but it’s not an lvalue in the expressions foo(x),
+x == y, and a = x. In later chapters, we’ll encounter other expressions that
+aren’t lvalue converted
+
+
+
+
+----------------------
+Operations on Pointers::
+~~
+In this section I’ll introduce the address operator, &, which gets a pointer
+to an object, and the dereference operator, *, which you use to access an
+object through a pointer.
+~~
+I’ll also discuss casting and comparing pointers,
+plus one special case involving the & operator.
+
+
+~~
+Address and Dereference Operations::
+~~
+
+
+~~
+Null Pointers and Type Conversions::
+~~
+An integer constant expression whose value is 0, called a null pointer constant,
+can be converted implicitly to any pointer type.
+~~
+The result of this conversion
+is a null pointer:
+``
+int *null = 0;
+``
+
+~~
+Because a null pointer is not a valid memory address, the result of
+dereferencing it is undefined. In practice, dereferencing a null pointer will
+likely crash your program
+~~
+The C standard permits constant expressions
+like (long) 0 and 10 - 10 as null pointer constants, but we’ll support only
+constant literals like 0 and 0ul. (This is the same limitation we placed on
+static initializers in Chapter 10.)
+
+~~
+With the exception of null pointer constants, it’s illegal to implicitly
+convert integers to pointers or vice versa
+~~
+It’s also illegal to implicitly convert from one pointer type to another
+(with the exception of conversions to and from void *, which I’ll introduce
+in Chapter 17). For example, you can’t implicitly convert a double * to a long *:
+~~
+On the other hand, explicit casts between pointer types, and between
+pointer and integer types, are legal.
+~~
+``
+double negative_zero = -0.0;
+double *d = &negative_zero;
+1 unsigned long *l = (unsigned long *) d;
+``
+~~
+After the explicit cast and assignment 1, d and l contain the same
+memory address, interpreted as two different pointer types.
+
+
+
+
+
+~~
+One important caveat is that dereferencing l after this cast would result
+in undefined behavior.
+~~
+With a few exceptions, if we declare an object with
+some type (called its effective type) and then access it using an expression
+of a different type, the result is undefined
+
+
+
+~~
+In other words, casting from
+one pointer type to another is always legal, but using the result of that cast
+expression may not be.
+
+
+
+~~
+In Listing 14-2, the effective type of negative_zero is
+double, so we can’t access it with the expression *l, which has type unsigned
+long. 
+~~
+The complete set of rules about which types of expressions you can use
+to access an object—unofficially called the strict aliasing rules—are spelled
+out in section 6.5, paragraphs 6–7, of the C standard !!!!!!
+~~
+
+
+
+\
+
+--------------
+Pointer Comparisons::
+~~
+You can compare pointers of the same type with the == and != operators.
+Two non-null pointers compare equal if they point to the same object
+(or just past the end of the same array, once we implement arrays)
+~~
+You can also compare pointers using the other relational operators,
+like >, but we won’t support that yet. This sort of pointer comparison is most 
+useful when you’re working with pointers to array elements, so we’ll implement it when we add arrays in the next chapter.
+
+
+
+
+---------------
+& Operations on Dereferenced Pointers::
+~~
+In fact, the C standard treats &*<exp> as a special case: section 6.5.3.2,
+paragraph 3, states that “neither [the * operator] nor the & operator is evaluated and the result is as if both were omitted, except that the constraints
+on the operators still apply and the result is not an lvalue.” In other words,
+the result of &*<exp> is always the value of <exp>
+
+~~
