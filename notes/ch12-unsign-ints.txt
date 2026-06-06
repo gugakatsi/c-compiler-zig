@@ -1,0 +1,117 @@
+~~
+In this chapter, you’ll implement the
+unsigned counterparts to our two signed
+integer types: unsigned int and unsigned long
+~~
+You’ll extend the usual arithmetic conversions to handle unsigned integers and implement casts
+between signed and unsigned types.
+~~
+On the backend, you’ll use a few new assembly instructions to do
+unsigned integer arithmetic!
+
+------------------
+Type Conversions, Again::
+~~
+Every integer type conversion has two aspects we need to consider: how the
+integer’s value changes and how its binary representation changes.
+~~
+Sign
+extension changes a signed integer’s representation from 32 to 64 bits without changing its value.
+~~
+With that distinction in mind, I’ll break our type conversions down
+into four cases. In each case, I’ll describe how the integer’s representation
+will change. Then, I’ll explain how that corresponds with the rules in the
+C standard about how its value should change.!
+
+
+~~
+Converting Between Signed and Unsigned Types of the Same Size::
+
+1)
+~~
+The first case is when we convert between signed and unsigned types of the
+same size: that is, between int and unsigned int or between long and unsigned
+long. 
+~~
+These conversions don’t change the binary representation of the integer
+~~
+The only thing that changes is whether we use two’s complement to
+interpret its value
+
+~~
+If a signed integer is positive, its upper bit will be 0, so interpreting it
+as an unsigned integer won’t change its value.
+~~
+The reverse is also true: if an
+unsigned integer is smaller than the maximum value the signed type can
+represent, its upper bit must be 0. 
+Therefore, if we reinterpret it using two’s
+complement, its value won’t change
+~~
+As you learned in the previous chapter,
+when we convert an integer to a new type, the standard requires us to preserve its value if we can. We’re satisfying that requirement here.
+
+~~
+When we reinterpret a signed
+negative integer as unsigned, we change the upper bit’s value from negative
+to positive.
+~~
+ If the upper bit is 1, this has the effect of adding 2N to the value,
+where N is the number of bits in the type
+~~
+This is exactly the behavior the
+standard requires; section 6.3.1.3, paragraph 2, states that if the value can’t
+be represented by the new type and the new type is unsigned, “the value
+is converted by repeatedly adding or subtracting one more than the maximum value that can be represented in the new type until the value is in the
+range of the new type.”
+
+~~
+Conversely, converting an unsigned type with a leading 1 to the corresponding signed type will subtract 2N from its value
+~~
+
+
+
+-------------------
+Converting unsigned int to a Larger Type::
+
+~~
+The second case is when we convert unsigned int to a larger type, either long
+or unsigned long
+~~
+To handle this case, we’ll zero extend the integer by filling
+the upper bits of the new representation with zeros
+~~
+This conversion always
+preserves the original value, since we’re just adding leading zeros to a positive number.
+
+
+
+-------------------
+Converting signed int to a Larger Type""
+
+~~
+The third case is when we convert a signed int to a long or unsigned long.
+~~
+We’ll convert int to unsigned
+long the same way. If an int is positive, sign extension will just add leading
+zeros, which preserves its value whether you interpret the result as signed or
+unsigned.
+
+
+
+-------------------
+Converting from Larger to Smaller Types::
+
+~~
+In the final case, we convert a larger type (long or unsigned long) to a smaller
+one (int or unsigned int).
+~~
+We always handle this case by truncating the
+value
+~~
+This has the effect of adding or subtracting 232 until the value is in
+the range of the new type—or, equivalently, reducing the value modulo
+232—which is the behavior we want
+~~
+I won’t walk you through why truncating the integer produces the correct value in every case; you can work
+through some examples on your own, or just take my word for it!!!!!!
