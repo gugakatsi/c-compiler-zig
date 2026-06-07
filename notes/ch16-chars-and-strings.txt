@@ -1,0 +1,217 @@
+~~
+In this chapter, you’ll implement three new
+integer types: char, signed char, and unsigned
+char. 
+~~
+These are the character types, which have
+a size of 1 byte
+~~
+String literals play a weird role in C: sometimes
+they behave like compound initializers, and at other
+times they represent constant char arrays.
+~~
+To support
+the latter case, you’ll store constant strings alongside
+variables in the symbol table, and you’ll introduce static
+constants as a top-level construct in TACKY.
+
+
+
+--------------------
+Character Traits::
+~~
+but the specifiers char and signed char refer to two distinct
+types.
+~~
+Whether “plain” char is signed or unsigned is implementation-defined.
+We’ll follow the System V ABI, which specifies that char is signed.
+
+
+~~
+Even though char and signed char will behave identically in our implementation, the fact that they’re different types has real consequences
+
+~~
+. When a character is used in a unary +, -, or ~
+operation; a bitwise binary operation; or the usual arithmetic conversions,
+it’s first converted to an int
+~~
+These conversions are called the integer promotions
+~~
+There’s one more noteworthy difference between characters and other
+integers: in C17, there are no scalar constants of character type
+~~
+There are
+constants with wide character types like char16_t, char32_t, and wchar_t, which are
+intended to represent multibyte characters, but we won’t implement them
+
+
+----------------------
+String Literals::
+~~
+Throughout this chapter, I’ll distinguish between string literals and strings. 
+~~
+A string literal is an expression that appears in the source code, like "abc"
+~~
+A string is an object that lives in memory—specifically, a null-terminated char
+array
+~~
+Some strings can’t be modified at runtime; I’ll call these constant
+strings, although this isn’t a standard term.
+~~
+You can use a string literal in two distinct ways. First, it can initialize an
+array of any character type:
+``
+signed char array[4] = "abc";
+``
+~~
+signed char array[4] = {'a', 'b', 'c', 0};
+~~
+When a string literal appears anywhere other than as an array initializer, it designates a constant string
+~~
+In this context, string literals act a lot
+like other expressions of array type. They decay to pointers like other array
+expressions, so you can subscript them or assign them to char * objects
+
+
+~~
+String literals are also lvalues, so they support the & operator. Here, we
+use this operator to take the address of the constant string "abc", then assign
+it to array_ptr:
+``
+char (*array_ptr)[4] = &"abc";
+``
+~~
+The only difference from the previous example is that the string literal
+doesn’t undergo array decay. We end up with a pointer to the whole string,
+with type char (*)[4], instead of a pointer to its first element, with type char *.
+In both examples, we treat "abc" like any other expression of array type.
+
+
+~~
+char *ptr = "abc";
+ptr[0] = 'x';
+~~
+lthough this code compiles, it will probably throw a runtime error,
+because most C implementations—including ours—store constant strings in
+read-only memory
+~~
+(The const qualifier, which we won’t implement, informs
+the compiler that an object cannot be modified. If Listing 16-3 were part of
+a real C program, it would be a good idea to add a const qualifier to ptr.)
+
+
+~~
+char arr[3] = "abc";
+arr[0] = 'x';
+~~
+Listing 16-4: Legally modifying an array initialized from a string literal
+~~
+
+
+
+
+-------------------
+Working with Strings in Assembly::
+~~
+We’ll use two different assembly directives to initialize strings in assembly.
+The .ascii and .asciz directives both tell the assembler to write an ASCII
+string to the object file, much like .quad tells it to write a quadword
+~~
+The difference is that .asciz will include a terminating null byte and .ascii won’t. 
+
+~~
+``
+ .data
+null_terminated:
+ .asciz "abc"
+not_null_terminated:
+ .ascii "abc"
+extra_padding:
+ .asciz "abc"
+ .zero 1
+``
+
+
+
+~~
+Because null_terminated is long enough to accommodate a null byte, we
+initialize it with the .asciz directive. 
+~~
+The character types are all
+1-byte aligned, so arrays of characters are too
+~~
+(Array variables containing
+16 or more characters are the exception; they’re 16-byte aligned, like all
+array variables that are 16 bytes or larger.)!!
+
+
+~~
+The .ascii and .asciz directives initialize objects with static storage
+duration.
+~~
+``
+int main(void) {
+ char letters[6] = "abcde";
+ return 0;
+}
+``
+-->
+``
+movb $97, -8(%rbp)
+movb $98, -7(%rbp)
+movb $99, -6(%rbp)
+movb $100, -5(%rbp)
+movb $101, -4(%rbp)
+movb $0, -3(%rbp)
+``
+
+~~
+return "A profound statement.";
+~~
+We’ll generate a unique label for this string, then define it in the appropriate section. Listing 16-10 gives the resulting assembly.
+~~
+``
+ .section .rodata
+.Lstring.0:
+ .asciz "A profound statement."
+``
+
+~~
+Constant strings are always null-terminated, since they don’t need to fit
+into any particular array dimensions!!
+~~
+Once we’ve defined a constant string,
+we can access it with RIP-relative addressing,
+~~
+In
+this particular example, we want to return the string’s address, so we’ll load
+it into RAX with this instruction
+``
+leaq .Lstring.0(%rip), %rax
+``
+
+~~
+Finally, let’s see how to initialize a static pointer with a string literal, like
+in Listing 16-11.
+``
+static char *ptr = "A profound statement.";
+``
+~~
+However, we
+can’t load it into ptr with an lea instruction. Because ptr is static, it must be
+initialized before the program starts.
+~~
+ Luckily, the .quad directive accepts
+labels as well as constants. Listing 16-12 illustrates how to initialize ptr with
+this directive.
+``
+.data
+ .align 8
+ptr:
+ .quad .Lstring.0
+``
+~~
+The directive .quad .Lstring.0 tells the assembler and linker to write the
+address of .Lstring.0.!!!
+
+~~
