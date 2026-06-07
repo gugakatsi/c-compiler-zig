@@ -1,0 +1,279 @@
+~~
+At the
+end of Part I, your compiler supported only
+functions with parameters and return values of type
+int, like putchar
+~~
+In this chapter, you’ll
+implement the remaining features you need to call a
+particularly important part of the standard library: the
+memory management functions.
+~~
+These include malloc, calloc, and aligned
+_alloc, which allocate memory dynamically; free, which deallocates dynamically allocated memory; and realloc, which deallocates one block of memory
+and reallocates another with the same contents.
+
+~~
+To compile programs that declare and call these functions, you’ll need
+to implement the void type.
+~~
+p until now, we’ve used the void keyword
+only to specify an empty parameter list
+~~
+now we’ll treat it as a proper type
+specifier.
+
+
+~~
+In C, void * represents the address of a chunk of memory with
+no particular type
+~~
+the standard library functions that allocate memory
+all return this type
+~~
+The void type on its own is also useful. For instance,
+you can use it to declare functions that don’t return a value, like free
+
+~~
+In
+addition to void, we’ll implement the sizeof operator, which gets the size
+of a type or object.
+~~
+C programs often use sizeof to figure out how many
+bytes of memory to allocate
+
+
+~~
+
+
+
+--------------------
+The void Type::
+~~
+The C standard (section 6.2.5, paragraph 19) gives the following rather
+mysterious definition of void: “The void type comprises an empty set of values; it is an incomplete object type that cannot be completed.”
+~~
+You can give a function a void return type if it doesn’t return anything.
+To leave a function with a void return type, you can use a return statement
+with no expression, like in Listing 17-1.
+~~
+
+
+~~
+A void expression is an expression whose type is void; it has no value, but
+you can evaluate it for its side effects.
+~~
+There are three ways to produce a
+void expression. First, you can call a void function. Second, you can evaluate
+a conditional expression whose branches are both void:
+``
+flag ? perform_side_effect() : return_nothing();
+``
+
+
+
+~~
+Third, you can cast a value to void:
+~~
+``
+(void) (1 + 1);
+``
+~~
+Here, the cast to void has no effect on program execution; 
+~~
+its only
+purpose is to tell the compiler, and human readers, that the value of the
+expression should be discarded.
+~~
+This is a common way to silence compiler
+warnings about unused values.1!!!!
+
+
+~~
+As you already know, you can also use the void keyword to specify an
+empty parameter list in a function declaration.!!!
+~~
+
+
+
+--------------
+Memory Management with void *::
+~~
+Now let’s look at how the memory management functions use void * to represent allocated memory
+~~
+The malloc function has the following signature:
+``
+void *malloc(size_t size);
+``
+
+~~
+The size argument specifies the number of bytes to allocate. Its type,
+size_t, is an implementation-defined unsigned integer type
+~~
+Under the
+System V x64 ABI, size_t is an alias for unsigned long. Because we don’t
+support type aliases, our test programs and examples use this declaration
+instead:
+``
+void *malloc(unsigned long size);
+``
+
+
+~~
+The malloc function allocates a chunk of memory and returns its address. 
+~~
+Since malloc doesn’t know what type of object will be stored in this chunk
+of memory, it would be misleading to return a pointer to int, char, or any of
+the other types we’ve seen so far. Instead, it returns void *.
+~~
+You can’t read or
+write memory through a void * pointer, though. So, before you can access
+the memory that you allocated with malloc, you need to specify what type of
+object it should contain by converting its address from void * to a different
+pointer type.
+
+
+~~
+You can convert other pointer types to and from void * without an
+explicit cast. For example, you might use malloc to allocate an array of 100
+int elements:
+``
+int *many_ints = malloc(100 * sizeof (int));
+``
+
+~~
+When you assign the result of malloc to many_ints, it’s implicitly converted
+from void * to int *. Then, you can subscript many_ints like any other pointer
+into an int array:
+~~
+many_ints[10] = 10;
+
+
+~~
+The free function accepts a void * argument that designates the chunk
+of memory to deallocate:
+~~
+``
+void free(void *ptr);
+``
+~~
+This pointer must be the same value that was returned earlier by malloc
+or one of the other memory allocation functions
+``
+free(many_ints);
+``
+~~
+This function call implicitly converts the value of many_ints from int * back
+to void *, resulting in the same pointer that malloc returned in the first place.
+
+
+
+~~
+The calloc and aligned_alloc functions provide slightly different ways
+to allocate memory
+~~
+like malloc, they return pointers to the allocated space
+with type void *. 
+~~
+
+
+~~
+The realloc function accepts a size and a void * pointer to
+previously allocated storage that should now be freed, and it returns a void *
+pointer to a newly allocated block of storage with the new size and the original contents.
+~~
+For our purposes, the details of these functions aren’t important; the key idea is that they all use void * pointers to identify the blocks of
+memory they allocate and deallocate
+
+
+
+~~
+These blocks of memory are objects that we can read and write, much
+like variables, but their lifetimes are managed differently
+~~
+As we know, variables have either automatic storage duration (their lifetime lasts through the
+execution of a single block) or static storage duration (their lifetime lasts for
+the whole program)
+~~
+A block of allocated memory has allocated storage duration: its lifetime starts when it’s allocated and ends when it’s deallocated.
+
+
+~~
+The compiler has to keep track of all the variables with static or automatic storage duration, record details about their size and lifetime in the
+symbol table, and reserve space for them in the data section or on the stack. 
+~~
+But the compiler doesn’t need to know anything about objects with allocated
+storage duration, because the programmer and the memory management
+library are responsible for keeping track of them.!!!
+
+
+
+
+
+
+--------------
+Complete and Incomplete Types::
+
+~~
+An object type is complete if we know its size and incomplete if we don’t
+~~
+The
+void type is the first incomplete type we’ve seen.
+~~
+e don’t know its size
+because it doesn’t have a size.
+. In the next chapter, we’ll encounter incomplete structure types, whose size and members aren’t visible to the compiler. !!
+
+~~
+Incomplete structure types can be completed later in the program if the
+compiler learns more about them. The void type, on the other hand, can’t
+be completed.
+
+
+
+
+~~
+The C standard states that “an incomplete type can only be used when
+the size of an object of that type is not needed” (section 6.7.2.3, footnote 132).
+For example, you can’t define a variable with an incomplete type, because
+you don’t know how much space to allocate for it
+~~
+And you can’t assign to an
+object with an incomplete type or use its value, since you would need to know
+how many bytes to read or write. With a few exceptions, other incomplete
+types are subject to the same restrictions as void, and the type checker will
+handle them the same way.
+
+
+
+
+
+
+
+--------------
+The sizeof Operator
+~~
+The sizeof operator accepts either an expression or the name of a type. 
+~~
+When it takes a type name, it returns the size of that type in bytes
+~~
+When it
+takes an expression, it returns the size of the expression’s type
+
+~~
+``
+int array[3];
+return sizeof array;
+``
+
+
+~~
+return sizeof puts("Shouting into the void");
+~~
+won’t call puts. It will just return 4 because the puts function’s return type
+is int
+
+
+
+~~
+
