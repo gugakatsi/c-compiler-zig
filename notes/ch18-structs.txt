@@ -1,0 +1,329 @@
+~~
+You’ll also
+implement the . and -> operators to access
+structure members.
+~~
+n the identifier
+resolution stage, you’ll resolve structure tags along with
+function and variable identifiers
+~~
+In the type checker,
+you’ll record structure definitions in a type table, much
+like you already record function and variable declarations in the symbol
+table
+
+
+~~
+During TACKY generation, you’ll build on the strategy you used in
+Chapter 14 to handle operations on dereferenced pointers and other objects.
+And on the backend, you’ll implement the part of the System V calling convention that specifies how to pass structures as function parameters and
+return values. 
+~~
+Since unions are a close cousin to structures, you might want
+to implement those too. We won’t cover them in detail, but you can add
+them as an extra credit feature.
+
+
+
+-------------
+Declaring Structure Types::
+~~
+You have to declare a structure type before you can use it. There are two
+kinds of structure type declarations. 
+~~
+``
+struct complete_struct {
+ long member1;
+ double member2;
+};
+``
+~~
+The identifier complete_struct is this type’s tag
+~~
+A complete structure type must
+have at least one member, so it’s illegal to declare a structure type with an
+empty member list:
+``
+struct empty {};
+``
+
+
+~~
+The second kind of structure type declaration, shown in Listing 18-2,
+specifies a structure’s tag but not its members.
+~~
+``
+struct incomplete_struct;
+``
+
+
+~~
+As you learned in
+the previous chapter, you can use incomplete types only in certain limited circumstances. 
+
+
+~~
+Structure tags are visible only in the scope in which they’re declared,
+just like function and variable names.
+~~
+If a structure tag is declared at file
+scope, it’s visible from the point where it’s declared until the end of the file. 
+~~
+If it’s declared at block scope, it’s visible until the end of the block
+
+
+
+~~
+ If two
+structure type declarations with the same tag appear in the same scope,
+they always declare the same type; if they appear in different scopes, they
+declare distinct types. 
+~~
+You can declare the same
+structure type multiple times, but you can’t define it more than once.
+~~
+
+
+~~
+When the same structure tag is declared in two different scopes, one
+can shadow the other!
+
+
+~~
+First, we define a struct s type at file scope 1. Its size is 4 bytes because
+it contains a single int. The first sizeof expression in main refers to this type 2.
+Then, we define another struct s type at block scope 3, shadowing the first
+type. This type contains a single long, so its size is 8 bytes.!!
+
+
+~~
+To keep all our structure types straight, we’ll treat structure tags a lot
+like variable names: in the identifier resolution pass, we’ll replace each
+user-defined tag with a unique identifier.
+
+
+
+
+-----------------
+Structure Member Declarations::
+
+~~
+The members of a structure can have any complete type, including primitive types like int and derived types like arrays, pointers, or other structures.
+
+~~
+This implies, as section 6.7.2.1, paragraph 3, of the C standard puts it, that “a structure shall not contain an instance of itself.” That
+is, a struct s can’t contain a member of type struct s
+~~
+On the other hand,
+a structure can contain a pointer to itself because pointer types are always
+complete.!!!
+~~
+
+
+``
+struct linked_list_node 1 {
+ int val;
+ struct linked_list_node *next;
+}; 2
+``
+~~
+It’s also illegal to declare functions as structure members. A structure
+can hold function pointers—which are complete types, just like any other
+pointer—but we don’t support function pointers, so that doesn’t matter to us.
+
+
+
+
+
+-----------------
+Tag and Member Namespaces::
+
+~~
+Structure tags are in a different namespace from functions and variables. 
+~~
+This means the same identifier can be used as both a tag and a function or
+variable name, and neither identifier will shadow or conflict with the other
+~~
+It’s perfectly legal, for example, to declare the type struct s and a variable s
+in the same scope
+~~
+It’s possible to maintain these separate namespaces
+because the struct keyword tells the compiler that a particular identifier is a
+structure tag.
+
+
+
+~~
+Structure Type Declarations We Aren’t Implementing
+~~
+C syntax doesn’t distinguish between structure type specifiers and type declarations, so you can simultaneously declare a new structure type and use
+that structure type in some larger construct
+``
+struct s {
+ int member;
+} x;
+``
+
+
+~~
+To simplify parsing and semantic analysis, we’ll require every declaration to declare exactly one function, variable, or type
+~~
+We won’t support
+declarations like Listing 18-7 that declare a new type and some other entity
+at the same time!!
+
+
+~~
+struct s *f(void); legal but we won't implement!!
+
+
+
+~~
+We also won’t support bit-field members, which
+make it possible to address individual bits within a structure.
+
+
+
+
+
+
+
+
+-----------------
+Operating on Structures::
+~~
+You can access the members of a structure with the . operator:
+
+~~
+If you have a pointer to a structure, you can access the structure’s members with the -> operator
+
+~~
+Recall that all dereferenced pointers are lvalues. The -> operator produces a dereferenced pointer, much like the * and [] operators do, so the
+same rules apply.
+
+~~
+But, because the result of a function call isn’t an lvalue, this is illegal:
+``
+return_struct().member2 = 2.0;
+``
+
+
+~~
+There are two ways to initialize a structure. You can initialize it with an
+expression of the same structure type:
+``
+struct s return_struct(void);
+struct s var = return_struct();
+``
+
+
+~~
+struct example {
+ int member1;
+ double member2;
+ char array[3];
+};
+struct example var = {1, 2.0, 1 {'a', 'b', 'c'}};
+
+
+
+
+
+
+
+
+
+
+-----------------
+Structure Layout in Memory::
+~~
+At this point, we have a pretty good sense of how structure types work in
+source code. Now let’s look at how they’re laid out in memory at runtime. 
+~~
+This is specified partly by the C standard and partly by the System V ABI. 
+~~
+It’s important to lay out structures exactly as the ABI specifies so that the
+code we compile can interoperate with other code that uses structures.
+
+
+~~
+A structure’s members appear in the same order in memory as in
+the original structure declaration. The first member must have the same
+address as the structure as a whole; you can always convert a pointer to a
+structure into a pointer to its first member, and vice versa
+~~
+Each subsequent
+member will be stored at the earliest free address with the correct alignment
+~~
+
+
+~~
+struct example {
+ int member1;
+ double member2;
+ char array[3];
+};
+~~
+Listing 18-11: A structure type with several members with different alignments
+~~
+The first member must start at the very beginning of the structure. 
+~~
+Because member1 is an int, it occupies the structure’s first 4 bytes
+~~
+Bytes in a
+structure are typically zero-indexed, so we’ll say that member1 occupies bytes
+0 through 3.
+~~
+The next unused space is therefore at byte 4. But member2 is a
+double, which is 8-byte aligned; its starting address must be a multiple of 8.
+Therefore, member2 will be stored in bytes 8 through 15
+~~
+e say that member2
+has an offset of 8 bytes from the start of the structure. Between member1 and
+member2, in bytes 4 through 7, we have 4 bytes of padding.!!!
+~~
+The last member, array, takes up 3 bytes and has an alignment of 1 byte.
+Since we don’t need any padding to align it correctly, we’ll store it right
+after member2, in bytes 16 through 18
+
+
+
+
+
+~~
+We’ll also need padding at the end of the structure, after array. According
+to the System V ABI, the size of a type must be a multiple of its alignment
+~~
+ The
+ABI also states that a structure takes on the same alignment as its most strictly
+aligned member
+~~
+The most strictly aligned member of struct example is the
+double, member2. Therefore, the whole structure must be 8-byte aligned, and its
+size must be a multiple of 8
+~~
+
+
+
+
+
+
+~~
+The three members of struct example and the padding between them occupy 19 bytes. We’ll add 5 bytes of padding to the end
+of the structure, bringing its total size to 24 bytes
+
+~~
+The padding between members guarantees that each member will end
+up at a correctly aligned memory address. 
+~~
+If the starting address of the
+entire structure is a multiple of 8 and the offset of member2 from the start is
+also a multiple of 8, we know that member2’s runtime memory address will be
+a multiple of 8 too.
+The padding at the end of the structure guarantees that
+each element in an array of structures will have the correct alignment; if
+the initial element in an array of struct example objects is 8-byte aligned and
+its total size is 24 bytes, each subsequent element will be 8-byte aligned
+as well.
+
+~~
