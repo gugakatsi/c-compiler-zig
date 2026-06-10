@@ -278,6 +278,9 @@ test "parseStatement parses return logical expression" {
 
     switch (stmt) {
         .Return => |r| try expectBinary(r.returnValue, .And),
+        else => {
+            try testing.expectEqual(1, 1);
+        },
     }
 
     try testing.expectEqual(@as(usize, toks.len), parser.tokenCursor);

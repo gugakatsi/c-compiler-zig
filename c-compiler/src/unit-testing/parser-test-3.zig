@@ -1,4 +1,4 @@
-// Logical and rltnl ops
+// Local vars
 const std = @import("std");
 const testing = std.testing;
 

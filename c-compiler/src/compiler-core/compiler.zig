@@ -5,3 +5,5 @@ pub const lexer = @import("./lexer.zig");
 pub const parser = @import("./parser.zig");
 pub const tacky = @import("./tacky.zig");
 pub const tokens = @import("./tokens.zig");
+pub const tempRegistries = @import("./temp-registries.zig");
+pub const semAnalysis = @import("./semantic-analysis.zig");
