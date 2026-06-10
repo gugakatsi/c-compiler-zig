@@ -13,6 +13,10 @@ const UnaryOperand = trees.UnaryOperand;
 const UnaryOperator = trees.UnaryOperator;
 const BinaryOperand = trees.BinaryOperand;
 const BinaryOperator = trees.BinaryOperator;
+const BlockItem = trees.BlockItem;
+const Var = trees.Var;
+const Assignment = trees.Assignment;
+const Declaration = trees.Declaration;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -61,6 +65,8 @@ pub const Parser = struct {
     }
 
     // <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
+    // ->
+    // <function> ::= "int" <identifier> "(" "void" ")" "{" { <block-item> } "}"
     pub fn parseFunction(self: *Parser) !void {
         try self.expect(TokenType.INT_KEYW);
         _ = self.takeToken();
@@ -73,13 +79,63 @@ pub const Parser = struct {
         try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
         try self.expectAndAdvance(TokenType.OPEN_BRACE);
 
-        const statement = try self.parseStatement();
+        var blockItems: std.ArrayList(BlockItem) = .empty;
+
+        while (true) {
+            const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+            if (tok.tokenType == TokenType.CLOSE_BRACE) break;
+
+            const nextBlockItem = try self.parseBlockItem();
+            try blockItems.append(self.allocator, nextBlockItem);
+        }
 
         try self.expectAndAdvance(TokenType.CLOSE_BRACE);
 
         self.ast.rootFun = Function{
             .name = identifier.word,
-            .body = statement,
+            .body = blockItems.items,
+        };
+    }
+
+    pub fn parseBlockItem(self: *Parser) !BlockItem {
+        const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+        if (std.mem.eql(u8, tokn.word, "int")) {
+            const declarationExpr = try self.parseDeclaration(0);
+            return BlockItem{
+                .declaration = declarationExpr,
+            };
+        } else {
+            const statement = try self.parseStatement();
+            return BlockItem{ .statement = statement };
+        }
+    }
+
+    // Declaration
+    // <declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
+    pub fn parseDeclaration(self: *Parser, minPrec: i32) !Declaration {
+        try self.expectAndAdvance(TokenType.INT_KEYW);
+
+        try self.expect(TokenType.IDENTIFIER);
+        const name = self.takeToken();
+
+        const next = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+
+        if (next.tokenType == TokenType.SEMICOLON) {
+            self.advance();
+            return .{ .identifier = name.word };
+        }
+
+        try self.expectAndAdvance(TokenType.EQUALS);
+
+        const initExpr = try self.parseExpression(minPrec);
+        const uid = self.uuid.getUid();
+        try self.ast.appendExpr(uid, initExpr);
+
+        try self.expectAndAdvance(TokenType.SEMICOLON);
+
+        return .{
+            .identifier = name.word,
+            .init = uid,
         };
     }
 
@@ -98,17 +154,34 @@ pub const Parser = struct {
                     .returnValue = expr,
                 },
             };
+        } else if (tokn.tokenType == TokenType.SEMICOLON) {
+            self.advance();
+            return Statement{.Null};
+        } else {
+            const expr = try self.parseExpression(0);
+            try self.expectAndAdvance(TokenType.SEMICOLON);
+            return Statement{ .Expression = expr };
         }
 
         return error.ParserNoSuchStatement;
     }
 
     // factor = <int> | <unop> <fctry> | "(" expr ")"
+    // ->
+    // <factor> ::= <int> | <identifier> | <unop> <factor> | "(" <exp> ")"
     pub fn parseFactor(self: *Parser) anyerror!Expr {
         const nextToken = self.peekCurrentToken() orelse {
             return error.ParserUnexpectedEOF;
         };
-        if (nextToken.tokenType == TokenType.CONSTANT) {
+
+        if (nextToken.tokenType == TokenType.IDENTIFIER) {
+            const tok = self.takeToken();
+            return Expr{ // Probably?
+                .Var = .{
+                    .identifier = tok.word,
+                },
+            };
+        } else if (nextToken.tokenType == TokenType.CONSTANT) {
             return Expr{ .Int = try self.parseInteger() };
         } else if (nextToken.tokenType == TokenType.COMPLEMENT_OP or nextToken.tokenType == TokenType.NEGATION_OP or nextToken.tokenType == TokenType.EXCLAMATION_POINT) {
             const operator = try self.parseUnaryOp();
@@ -140,22 +213,45 @@ pub const Parser = struct {
             const prec = self.operatorPrecMap.getPrecedenceFor(nextToken.tokenType) orelse break;
             if (prec < minPrec) break;
 
-            const operator = try self.parseBinaryOp();
-            const right = try self.parseExpression(prec + 1);
+            if (nextToken.tokenType == TokenType.EQUALS) {
+                switch (left) {
+                    .Var => {},
+                    else => return error.ParserInvalidLvalue,
+                }
 
-            const leftId = self.uuid.getUid();
-            const rightId = self.uuid.getUid();
+                try self.advance();
+                const right = try self.parseExpression(prec);
 
-            try self.ast.appendExpr(leftId, left);
-            try self.ast.appendExpr(rightId, right);
+                const leftId = self.uuid.getUid();
+                const rightId = self.uuid.getUid();
 
-            left = .{
-                .BinaryOp = .{
-                    .operator = operator,
-                    .left = leftId,
-                    .right = rightId,
-                },
-            };
+                try self.ast.appendExpr(leftId, left);
+                try self.ast.appendExpr(rightId, right);
+
+                left = .{
+                    .Assignment = .{
+                        .leftExpr = leftId,
+                        .rightExpr = rightId,
+                    },
+                };
+            } else {
+                const operator = try self.parseBinaryOp();
+                const right = try self.parseExpression(prec + 1);
+
+                const leftId = self.uuid.getUid();
+                const rightId = self.uuid.getUid();
+
+                try self.ast.appendExpr(leftId, left);
+                try self.ast.appendExpr(rightId, right);
+
+                left = .{
+                    .BinaryOp = .{
+                        .operator = operator,
+                        .left = leftId,
+                        .right = rightId,
+                    },
+                };
+            }
         }
 
         return left;

@@ -89,6 +89,8 @@ pub const Expr = union(enum) {
     Int: i64,
     UnaryOp: UnaryOperand,
     BinaryOp: BinaryOperand,
+    Var: Var,
+    Assigment: Assigment,
 
     pub fn prettyPrint(self: *Expr) void {
         switch (self) {
