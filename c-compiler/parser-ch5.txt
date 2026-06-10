@@ -1,0 +1,10 @@
+
+----------------------------
+
+<function> ::= "int" <identifier> "(" "void" ")" "{" { <block-item> } "}"
+<block-item> ::= <statement> | <declaration>
+<declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
+
+<factor> ::= <int> | <identifier> | <unop> <factor> | "(" <exp> ")"
+
+

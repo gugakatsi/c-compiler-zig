@@ -61,10 +61,15 @@ pub const Tree = struct {
 // Statements
 pub const Statement = union(enum) {
     Return: ReturnStatement,
+    Expression: Expr,
+    Null,
 
     pub fn prettyPrint(self: *Statement) void {
-        std.debug.print("[STATEMENT]", .{});
-        self.Return.prettyPrint();
+        switch (self.*) {
+            .Return => |*ret| ret.prettyPrint(),
+            .Expression => |*expr| expr.prettyPrint(),
+            .Null => std.debug.print("[NULL STATEMENT]\n", .{}),
+        }
     }
 };
 
@@ -78,6 +83,8 @@ pub const ReturnStatement = struct {
 };
 
 // Expressions
+pub const ExprId = i32; // ??
+
 pub const Expr = union(enum) {
     Int: i64,
     UnaryOp: UnaryOperand,
@@ -95,11 +102,32 @@ pub const Expr = union(enum) {
     }
 };
 
+// Block item
+pub const BlockItem = union(enum) {
+    statement: Statement,
+    declaration: Declaration,
+};
+
+// Variable
+pub const Var = struct {
+    identifier: []const u8,
+};
+
+pub const Assigment = struct {
+    leftExpr: ExprId,
+    rightExpr: ExprId,
+};
+
+pub const Declaration = struct {
+    identifier: []const u8,
+    init: ?ExprId = null, // expr
+};
+
 // Binary OPS
 pub const BinaryOperand = struct {
     operator: BinaryOperator,
-    left: i32,
-    right: i32,
+    left: ExprId,
+    right: ExprId,
 
     pub fn prettyPrint(self: *BinaryOperand) void {
         _ = self;
@@ -111,7 +139,7 @@ pub const BinaryOperator = enum { Add, Subtract, Multiply, Divide, Remainder, An
 // Unary OPS
 pub const UnaryOperand = struct {
     operator: UnaryOperator,
-    expr: i32,
+    expr: ExprId,
 
     pub fn prettyPrint(self: *UnaryOperand) void {
         _ = self;
@@ -141,7 +169,7 @@ pub const UnaryOperator = enum {
 // Function
 pub const Function = struct {
     name: []const u8,
-    body: Statement,
+    body: []BlockItem,
 
     pub fn prettyPrint(self: *Function) void {
         std.debug.print("FUNCTION NAME: {s}", .{self.name});
