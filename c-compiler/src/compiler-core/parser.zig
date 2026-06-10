@@ -35,6 +35,9 @@ pub const Parser = struct {
     tokenCursor: usize = 0,
     ast: Tree,
 
+    // blockItems
+    blockItems: std.ArrayList(BlockItem) = .empty,
+
     // operator precMap
     uuid: UuidGen,
     operatorPrecMap: OperatorPrecedenceHelper,
@@ -49,12 +52,14 @@ pub const Parser = struct {
             .tokenCursor = 0,
             .ast = Tree.init(allocator),
             .operatorPrecMap = prec,
+            .blockItems = .empty,
             .uuid = .{},
         };
     }
     pub fn deinit(self: *Parser) void {
         self.ast.deinit();
         self.operatorPrecMap.deinit();
+        self.blockItems.deinit(self.allocator);
     }
 
     pub fn parse(self: *Parser) !void {
@@ -79,21 +84,19 @@ pub const Parser = struct {
         try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
         try self.expectAndAdvance(TokenType.OPEN_BRACE);
 
-        var blockItems: std.ArrayList(BlockItem) = .empty;
-
         while (true) {
             const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
             if (tok.tokenType == TokenType.CLOSE_BRACE) break;
 
             const nextBlockItem = try self.parseBlockItem();
-            try blockItems.append(self.allocator, nextBlockItem);
+            try self.blockItems.append(self.allocator, nextBlockItem);
         }
 
         try self.expectAndAdvance(TokenType.CLOSE_BRACE);
 
         self.ast.rootFun = Function{
             .name = identifier.word,
-            .body = blockItems.items,
+            .body = self.blockItems.items,
         };
     }
 
@@ -156,7 +159,7 @@ pub const Parser = struct {
             };
         } else if (tokn.tokenType == TokenType.SEMICOLON) {
             self.advance();
-            return Statement{.Null};
+            return Statement.Null;
         } else {
             const expr = try self.parseExpression(0);
             try self.expectAndAdvance(TokenType.SEMICOLON);
@@ -219,7 +222,7 @@ pub const Parser = struct {
                     else => return error.ParserInvalidLvalue,
                 }
 
-                try self.advance();
+                self.advance();
                 const right = try self.parseExpression(prec);
 
                 const leftId = self.uuid.getUid();

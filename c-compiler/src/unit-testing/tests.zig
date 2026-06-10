@@ -12,6 +12,7 @@ test {
     // _ = @import("./tacky-test-2.zig");
     // _ = @import("./asm-gen-test-2.zig");
     // _ = @import("./code-emission-test-3.zig");
+    _ = @import("./parser-test-3.zig");
 }
 
 test "test test" {

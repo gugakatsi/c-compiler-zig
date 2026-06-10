@@ -26,6 +26,11 @@ pub const Tree = struct {
 
     pub fn deinit(self: *Tree) void {
         self.exprStorage.deinit();
+
+        // if (self.rootFun.body.len > 0) {
+        //     self.allocator.free(self.rootFun.body);
+        // }
+
         self.funs.deinit(self.allocator);
     }
 
@@ -90,7 +95,7 @@ pub const Expr = union(enum) {
     UnaryOp: UnaryOperand,
     BinaryOp: BinaryOperand,
     Var: Var,
-    Assigment: Assigment,
+    Assignment: Assignment,
 
     pub fn prettyPrint(self: *Expr) void {
         switch (self) {
@@ -115,7 +120,7 @@ pub const Var = struct {
     identifier: []const u8,
 };
 
-pub const Assigment = struct {
+pub const Assignment = struct {
     leftExpr: ExprId,
     rightExpr: ExprId,
 };
