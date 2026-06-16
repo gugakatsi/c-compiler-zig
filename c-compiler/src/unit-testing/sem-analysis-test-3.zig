@@ -34,21 +34,22 @@ const Declaration = trees.Declaration;
 const ExprId = trees.ExprId;
 const TempVarRegistry = temps.TempVarRegistry;
 
-fn makeSemantic(allocator: std.mem.Allocator, tree: Tree) SemanticAnalysis {
+fn makeSemantic(allocator: *std.heap.ArenaAllocator, tree: Tree) SemanticAnalysis {
     const temp_registry: TempVarRegistry = .{};
     return SemanticAnalysis.init(allocator, tree, temp_registry);
 }
 
 test "resolve declaration renames variable" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    // defer arena.deinit();
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
     tree.rootFun = .{
         .name = "main",
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
     defer sa.deinit() catch unreachable;
 
     const decl = Declaration{
@@ -63,15 +64,16 @@ test "resolve declaration renames variable" {
 }
 
 test "reject duplicate variable declaration" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
     tree.rootFun = .{
         .name = "main",
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
+    // sa.setup();
     defer sa.deinit() catch unreachable;
 
     _ = try sa.resolveDeclaration(.{ .identifier = "x", .init = null }, &sa.varMap);
@@ -83,17 +85,16 @@ test "reject duplicate variable declaration" {
 }
 
 test "resolve variable expression to unique name" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
     tree.rootFun = .{
         .name = "main",
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
     defer sa.deinit() catch unreachable;
-
     _ = try sa.resolveDeclaration(.{ .identifier = "x", .init = null }, &sa.varMap);
 
     const resolved = try sa.resolveExpr(.{
@@ -109,15 +110,15 @@ test "resolve variable expression to unique name" {
 }
 
 test "reject undeclared variable expression" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
     tree.rootFun = .{
         .name = "main",
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
     defer sa.deinit() catch unreachable;
 
     try std.testing.expectError(
@@ -127,9 +128,9 @@ test "reject undeclared variable expression" {
 }
 
 test "resolve declaration initializer" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
 
     const expr_id: ExprId = 1;
     try tree.appendExpr(expr_id, .{
@@ -141,7 +142,7 @@ test "resolve declaration initializer" {
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
     defer sa.deinit() catch unreachable;
 
     _ = try sa.resolveDeclaration(.{ .identifier = "x", .init = null }, &sa.varMap);
@@ -164,9 +165,9 @@ test "resolve declaration initializer" {
 }
 
 test "resolve assignment expression" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
 
     const left_id: ExprId = 1;
     const right_id: ExprId = 2;
@@ -179,7 +180,7 @@ test "resolve assignment expression" {
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
     defer sa.deinit() catch unreachable;
 
     _ = try sa.resolveDeclaration(.{ .identifier = "x", .init = null }, &sa.varMap);
@@ -206,9 +207,9 @@ test "resolve assignment expression" {
 }
 
 test "reject invalid assignment lvalue" {
-    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
-    var tree = Tree.init(allocator);
+    var tree = Tree.init(arena.allocator());
 
     const left_id: ExprId = 1;
     const right_id: ExprId = 2;
@@ -221,7 +222,7 @@ test "reject invalid assignment lvalue" {
         .body = &[_]BlockItem{},
     };
 
-    var sa = makeSemantic(allocator, tree);
+    var sa = makeSemantic(&arena, tree);
     defer sa.deinit() catch unreachable;
 
     try std.testing.expectError(

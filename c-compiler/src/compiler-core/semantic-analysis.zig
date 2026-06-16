@@ -53,35 +53,23 @@ pub const VariableMap = struct {
 
 pub const SemanticAnalysis = struct {
     allocator: std.mem.Allocator,
-    arena: std.heap.ArenaAllocator,
+    arena: *std.heap.ArenaAllocator,
 
     ast: Tree,
     transformedBlockItems: std.ArrayList(BlockItem) = .empty,
-    transformedAst: Tree,
+    transformedAst: Tree = undefined,
 
     varMap: VariableMap = undefined,
     globalTempVarRegistry: TempVarRegistry = undefined,
 
-    pub fn init(parent_allocator: std.mem.Allocator, tree: Tree, tempVarRegistry: TempVarRegistry) SemanticAnalysis {
-        _ = parent_allocator;
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-        const allocator = arena.allocator();
-
-        return .{
-            .arena = arena,
-            .allocator = allocator,
-            .ast = tree,
-            .transformedAst = Tree.init(allocator),
-            .transformedBlockItems = .empty,
-            .varMap = VariableMap.init(allocator),
-            .globalTempVarRegistry = tempVarRegistry,
-        };
+    pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree, tempVarRegistry: TempVarRegistry) SemanticAnalysis {
+        return .{ .arena = arenaAllocator, .allocator = arenaAllocator.allocator(), .ast = tree, .transformedBlockItems = .empty, .globalTempVarRegistry = tempVarRegistry, .varMap = VariableMap.init(arenaAllocator.allocator()), .transformedAst = Tree.init(arenaAllocator.allocator()) };
     }
 
     pub fn deinit(self: *SemanticAnalysis) !void {
+        self.ast.deinit();
         self.transformedAst.deinit(); // DOUBLE FREE?
         try self.varMap.deinit();
-        self.ast.deinit();
         self.arena.deinit();
     }
 
