@@ -60,9 +60,9 @@ pub const SemanticAnalysis = struct {
     transformedAst: Tree = undefined,
 
     varMap: VariableMap = undefined,
-    globalTempVarRegistry: TempVarRegistry = undefined,
+    globalTempVarRegistry: *TempVarRegistry = undefined,
 
-    pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree, tempVarRegistry: TempVarRegistry) SemanticAnalysis {
+    pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree, tempVarRegistry: *TempVarRegistry) SemanticAnalysis {
         return .{ .arena = arenaAllocator, .allocator = arenaAllocator.allocator(), .ast = tree, .transformedBlockItems = .empty, .globalTempVarRegistry = tempVarRegistry, .varMap = VariableMap.init(arenaAllocator.allocator()), .transformedAst = Tree.init(arenaAllocator.allocator()) };
     }
 
@@ -112,7 +112,7 @@ pub const SemanticAnalysis = struct {
     pub fn resolveStatement(self: *SemanticAnalysis, stmnt: Statement, varMap: *VariableMap) anyerror!Statement {
         return switch (stmnt) {
             .Return => |retExpr| {
-                return Statement{ .Return = .{ .returnValue = try self.resolveExpr(retExpr, varMap) } };
+                return Statement{ .Return = .{ .returnValue = try self.resolveExpr(retExpr.returnValue, varMap) } };
             },
             .Expression => |expr| {
                 return Statement{ .Expression = try self.resolveExpr(expr, varMap) };

@@ -110,18 +110,18 @@ pub const Tacky = struct {
     allocator: std.mem.Allocator,
     arena: *std.heap.ArenaAllocator,
 
-    globalTempVarRegistry: TempVarRegistry,
+    globalTempVarRegistry: *TempVarRegistry,
     globalLabelVarRegistry: LabelVarRegistry,
     instructions: std.ArrayList(TackyInstr),
     tackyProgramOutput: ?TackyProgram = null,
 
     ast: Tree,
 
-    pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree) Tacky {
+    pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree, tempVarRegistry: *TempVarRegistry) Tacky {
         return .{
             .arena = arenaAllocator,
             .allocator = arenaAllocator.allocator(),
-            .globalTempVarRegistry = .{},
+            .globalTempVarRegistry = tempVarRegistry,
             .globalLabelVarRegistry = .{},
             .instructions = .empty,
             .ast = tree,

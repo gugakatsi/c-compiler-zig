@@ -7,6 +7,9 @@ const Parser = CompilerCore.parser.Parser;
 const Tacky = CompilerCore.tacky.Tacky;
 const AsmGeneration = CompilerCore.asmGeneration.AsmGeneration;
 const CodeEmission = CompilerCore.codeEmission.CodeEmission;
+const SemanticAnalysis = CompilerCore.semAnalysis.SemanticAnalysis;
+const temps = CompilerCore.tempRegistries;
+const TempVarRegistry = temps.TempVarRegistry;
 
 const trees = CompilerCore.ast;
 const Tree = trees.Tree;
@@ -24,6 +27,9 @@ pub const AssembledCompiler = struct {
     tacky: ?Tacky = null,
     asmGeneration: ?AsmGeneration = null,
     codeGen: ?CodeEmission = null,
+    semAnalysis: ?SemanticAnalysis = null,
+
+    globalTempVarRegistry: ?TempVarRegistry = null,
 
     inputFileName: []const u8,
     outputFileName: []const u8,
@@ -51,6 +57,10 @@ pub const AssembledCompiler = struct {
     }
 
     pub fn executeViaStr(self: *AssembledCompiler) ![]const u8 {
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        self.globalTempVarRegistry = .{};
+        var tempVarRegistry = self.globalTempVarRegistry orelse return error.CompilerDriverErrorNoTempVarRegistry;
+
         self.lexer = try Lexer.init(self.allocator, self.inputFileName, self.outputFileName);
         try self.lexer.?.tokenize();
 
@@ -63,7 +73,10 @@ pub const AssembledCompiler = struct {
         self.parser = Parser.init(self.allocator, self.lexer.?.tokens.items);
         try self.parser.?.parse();
 
-        self.tacky = Tacky.init(self.allocator, self.parser.?.ast);
+        self.semAnalysis = SemanticAnalysis.init(&arena, self.parser.?.ast, &tempVarRegistry);
+        try self.semAnalysis.?.resolve();
+
+        self.tacky = Tacky.init(&arena, self.semAnalysis.?.transformedAst, &tempVarRegistry);
         try self.tacky.?.convertToTacky();
 
         const tacky_program = &(self.tacky.?.tackyProgramOutput orelse {
