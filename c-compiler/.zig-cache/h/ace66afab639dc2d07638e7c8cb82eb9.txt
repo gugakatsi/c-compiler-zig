@@ -1,0 +1,2 @@
+0
+1627584 10548155 1781715670539794317 b4a36b41d50c0d7e6efcee859bef71e9 1 .zig-cache/o/dcce8bcb9a5ba353a5c6da55368adbde/Global test file

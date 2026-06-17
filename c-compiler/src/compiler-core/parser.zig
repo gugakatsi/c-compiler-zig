@@ -145,7 +145,7 @@ pub const Parser = struct {
 
     // <statement> ::= "return" <exp> ";"
     pub fn parseStatement(self: *Parser) !Statement {
-        var tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+        const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
 
         if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
@@ -167,38 +167,36 @@ pub const Parser = struct {
             try self.ast.appendExpr(condId, cond);
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             // <statement>
-            tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
-            if (tokn.TokenType == TokenType.OPEN_BRACE) self.advance();
+            var has_then_block = false;
+            if (self.peekCurrentToken()) |next| {
+                if (next.tokenType == TokenType.OPEN_BRACE) {
+                    has_then_block = true;
+                    self.advance();
+                }
+            }
             // parse statement
             const statementId = self.uuid.getUid();
             const statement = try self.parseStatement();
             try self.ast.appendStmnt(statementId, statement);
             // Skip if close brace
-            tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
-            if (tokn.TokenType == TokenType.CLOSE_BRACE) self.advance();
+            if (has_then_block) {
+                try self.expectAndAdvance(TokenType.CLOSE_BRACE);
+            }
 
-            // Else? including else-if
             var elseStatementId: ?StatementId = null;
-            tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
-            if (tokn.tokenType == TokenType.ELSE_KEYW) {
-                self.advance();
-                tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
-                elseStatementId = self.uuid.getUid();
 
-                // ELSE or ELSE-IF basically
-                if (tokn.tokenType == TokenType.OPEN_BRACE) {
+            if (self.peekCurrentToken()) |next| {
+                if (next.tokenType == TokenType.ELSE_KEYW) {
                     self.advance();
-                    const stmnt = try self.parseStatement();
-                    try self.expectAndAdvance(TokenType.CLOSE_BRACE);
-                    try self.ast.appendStmnt(elseStatementId, stmnt);
-                } else if (tokn.tokenType == TokenType.IF_KEYW) {
-                    const stmnt = try self.parseStatement();
-                    try self.ast.appendStmnt(elseStatementId, stmnt);
+                    const elseId = self.uuid.getUid();
+                    const elseStmt = try self.parseStatement();
+                    try self.ast.appendStmnt(elseId, elseStmt);
+                    elseStatementId = elseId;
                 }
             }
 
             // Return if Statement
-            return .{ .IfStatement = .{ .cond = condId, .statement = statementId, .elseStatement = elseStatementId } };
+            return .{ .If = .{ .cond = condId, .thenStatement = statementId, .elseStatement = elseStatementId } };
         } else if (tokn.tokenType == TokenType.SEMICOLON) {
             self.advance();
             return Statement.Null;
@@ -326,7 +324,7 @@ pub const Parser = struct {
     pub fn parseMiddleConditional(self: *Parser) anyerror!Expr {
         self.advance();
         const expr = try self.parseExpression(0);
-        try expectAndAdvance(TokenType.COLON);
+        try self.expectAndAdvance(TokenType.COLON);
         return expr;
     }
 

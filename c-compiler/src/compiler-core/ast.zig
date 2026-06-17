@@ -28,6 +28,7 @@ pub const Tree = struct {
 
     pub fn deinit(self: *Tree) void {
         self.exprStorage.deinit();
+        self.stmntStorage.deinit();
 
         // if (self.rootFun.body.len > 0) {
         //     self.allocator.free(self.rootFun.body);
