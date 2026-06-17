@@ -17,6 +17,7 @@ const BlockItem = trees.BlockItem;
 const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
+const StatementId = trees.StatementId;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -163,7 +164,7 @@ pub const Parser = struct {
             // If <statement>
             const cond = try self.parseExpression(0);
             const condId = self.uuid.getUid();
-            try self.ast.exprStorage.appendExpr(condId, cond);
+            try self.ast.appendExpr(condId, cond);
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             // <statement>
             tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;

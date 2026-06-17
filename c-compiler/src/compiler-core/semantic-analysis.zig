@@ -18,6 +18,7 @@ const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
 
+const StatementId = trees.StatementId;
 const ExprId = trees.ExprId;
 
 const OperatorPrecedenceHelper = tokens_mod.OperatorPrecedenceHelper;
@@ -117,11 +118,25 @@ pub const SemanticAnalysis = struct {
             .Expression => |expr| {
                 return Statement{ .Expression = try self.resolveExpr(expr, varMap) };
             },
+            .If => |ifStmnt| {
+                try self.resolveExprId(ifStmnt.cond, varMap);
+                try self.resolveStatementId(ifStmnt.statement, varMap);
+                if (ifStmnt.elseStatement) |elseStatementId| {
+                    try self.resolveStatementId(elseStatementId, varMap);
+                }
+                return Statement{ .If = .{ .cond = ifStmnt.cond, .statement = ifStmnt.statement, .elseStatement = ifStmnt.elseStatement } };
+            },
             .Null => return Statement.Null,
         };
     }
 
     // FIXME: maybe just return wrapper
+    pub fn resolveStatementId(self: *SemanticAnalysis, statementId: StatementId, varMap: *VariableMap) !void {
+        const stmnt = self.ast.getStmnt(statementId) orelse return error.SemAnalysisMissingStmnt;
+        const resolved = try self.resolveStatement(stmnt, varMap);
+        try self.transformedAst.stmntStorage.put(statementId, resolved);
+    }
+
     pub fn resolveExprId(self: *SemanticAnalysis, exprId: ExprId, varMap: *VariableMap) !void {
         const expr = self.ast.getExpr(exprId) orelse return error.SemAnalysisMissingExpr;
         const resolved = try self.resolveExpr(expr, varMap);
@@ -169,6 +184,12 @@ pub const SemanticAnalysis = struct {
             },
             .UnaryOp => |un| {
                 try self.resolveExprId(un.expr, varMap);
+                return expr;
+            },
+            .Conditional => |condtnl| {
+                try self.resolveExprId(condtnl.condition, varMap);
+                try self.resolveExprId(condtnl.leftExpr, varMap);
+                try self.resolveExprId(condtnl.rightExpr, varMap);
                 return expr;
             },
             else => {
