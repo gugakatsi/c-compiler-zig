@@ -93,6 +93,8 @@ pub const Lexer = struct {
                         .word = "}",
                     };
                 },
+                ':' => self.colonFamily(),
+                '?' => self.questionFamily(),
                 '=' => self.equalsFamily(),
                 // UNARY OPS
                 '~' => self.complementOp(),
@@ -202,6 +204,12 @@ pub const Lexer = struct {
         if (TokenHelper.isReturnKeyW(word) != null) {
             return .{ .tokenType = .RETURN_KEYW, .word = word };
         }
+        if (TokenHelper.isIfKeyword(word)) {
+            return .{ .tokenType = .IF_KEYW, .word = word };
+        }
+        if (TokenHelper.isElseKeyword(word)) {
+            return .{ .tokenType = .ELSE_KEYW, .word = word };
+        }
 
         return .{
             .tokenType = .IDENTIFIER,
@@ -227,6 +235,22 @@ pub const Lexer = struct {
         return .{
             .tokenType = .CONSTANT,
             .word = number,
+        };
+    }
+
+    pub fn colonFamily(self: *Lexer) Token {
+        _ = self;
+        return .{
+            .tokenType = .COLON,
+            .word = ":",
+        };
+    }
+
+    pub fn questionFamily(self: *Lexer) Token {
+        _ = self;
+        return .{
+            .tokenType = .QUESTION_MARK,
+            .word = "?",
         };
     }
 

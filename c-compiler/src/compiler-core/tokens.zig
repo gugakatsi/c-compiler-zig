@@ -29,6 +29,12 @@ pub const TOKENS = enum {
     LESS_THAN_OR_EQUAL,
     GREATER_THAN_OR_EQUAL,
 
+    // IF_ELSE
+    IF_KEYW,
+    ELSE_KEYW,
+    QUESTION_MARK,
+    COLON,
+
     // BINARY OPS
     MINUS_SIGN,
     PLUS_SIGN, // +
@@ -99,6 +105,14 @@ pub const OperatorPrecedenceHelper = struct {
 pub const TokenHelper = struct {
     pub fn getTokenMatchFor(word: []const u8) TOKENS {
         _ = word;
+    }
+
+    pub fn isIfKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "if");
+    }
+
+    pub fn isElseKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "else");
     }
 
     pub fn isIdentifier(word: []const u8) ?regex.Match {
