@@ -12,6 +12,11 @@ const UnaryOperand = trees.UnaryOperand;
 const UnaryOperator = trees.UnaryOperator;
 const BinaryOperand = trees.BinaryOperand;
 const BinaryOperator = trees.BinaryOperator;
+const BlockItem = trees.BlockItem;
+const Var = trees.Var;
+const Assignment = trees.Assignment;
+const Declaration = trees.Declaration;
+const ExprId = trees.ExprId;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -103,7 +108,7 @@ pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, RE
 
 pub const Tacky = struct {
     allocator: std.mem.Allocator,
-    arena: std.heap.ArenaAllocator,
+    arena: *std.heap.ArenaAllocator,
 
     globalTempVarRegistry: TempVarRegistry,
     globalLabelVarRegistry: LabelVarRegistry,
@@ -112,13 +117,10 @@ pub const Tacky = struct {
 
     ast: Tree,
 
-    pub fn init(parent_allocator: std.mem.Allocator, tree: Tree) Tacky {
-        _ = parent_allocator;
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
+    pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree) Tacky {
         return .{
-            .arena = arena,
-            .allocator = arena.allocator(),
+            .arena = arenaAllocator,
+            .allocator = arenaAllocator.allocator(),
             .globalTempVarRegistry = .{},
             .globalLabelVarRegistry = .{},
             .instructions = .empty,
@@ -148,7 +150,12 @@ pub const Tacky = struct {
         const rootFun = self.ast.rootFun;
 
         try self.getInstructions(rootFun.body);
-
+        // Hack to handle empty voids
+        try self.instructions.append(self.allocator, .{
+            .Return = .{ .val = .{
+                .Constant = 0,
+            } },
+        });
         const instrs = try self.instructions.toOwnedSlice(self.allocator);
 
         self.tackyProgramOutput = .{
@@ -159,16 +166,57 @@ pub const Tacky = struct {
         };
     }
 
-    pub fn getInstructions(self: *Tacky, stmt: Statement) !void {
-        switch (stmt) {
-            .Return => |ret_stmt| {
-                const dst = try self.exprToTackyInstrs(ret_stmt.returnValue);
+    pub fn getInstructions(self: *Tacky, blockItems: []BlockItem) !void {
+        for (blockItems) |blockItem| {
+            switch (blockItem) {
+                .statement => |stmnt| {
+                    try self.statementToTackyInstrs(stmnt);
+                },
+                .declaration => |declrtn| {
+                    try self.declarationToTackyInstrs(declrtn);
+                },
+            }
+        }
+    }
+
+    pub fn statementToTackyInstrs(self: *Tacky, stmnt: Statement) anyerror!void {
+        switch (stmnt) {
+            .Return => |retStmt| {
+                const dst = try self.exprToTackyInstrs(retStmt.returnValue);
                 try self.instructions.append(self.allocator, .{
                     .Return = .{ .val = dst },
                 });
             },
+            .Expression => |expr| {
+                const innerExpr = try self.exprToTackyInstrs(expr);
+                _ = innerExpr;
+            },
+            .Null => {
+                // nothing
+            },
         }
     }
+
+    pub fn declarationToTackyInstrs(self: *Tacky, declrtn: Declaration) anyerror!void {
+        if (declrtn.init) |initExprId| {
+            const initExpr = self.ast.getExpr(initExprId) orelse return error.TackyErrorNoExprWithIdDuringDeclaration;
+            const initResult = try self.exprToTackyInstrs(initExpr);
+
+            const dst = TackyVal{ .Var = .{ .name = declrtn.identifier } };
+
+            try self.instructions.append(self.allocator, .{
+                .Copy = .{ .src = initResult, .dst = dst },
+            });
+        }
+    }
+    // .Var => {},
+    // .Assignment => {},
+    // .Return => |ret_stmt| {
+    //     const dst = try self.exprToTackyInstrs(ret_stmt.returnValue);
+    //     try self.instructions.append(self.allocator, .{
+    //         .Return = .{ .val = dst },
+    //     });
+    // },
 
     // FIXME: fully tranform to expr ids instead of Expr copyieng or pointers!
     // FIXME: .Var = TempId(123)
@@ -227,6 +275,21 @@ pub const Tacky = struct {
                         .dst = dst,
                     },
                 });
+                return dst;
+            },
+            .Var => |varExpr| {
+                return TackyVal{
+                    .Var = .{
+                        .name = varExpr.identifier,
+                    },
+                };
+            },
+            .Assignment => |assigmentExpr| { // Semantic analysis stage makes sure left side is Var
+                const leftExpr = self.ast.getExpr(assigmentExpr.leftExpr) orelse return error.TackyErrorNoExprWithIdDuringAssignment;
+                const rightExpr = self.ast.getExpr(assigmentExpr.rightExpr) orelse return error.TackyErrorNoExprWithIdDuringAssignment;
+                const result = try self.exprToTackyInstrs(rightExpr);
+                const dst = try self.exprToTackyInstrs(leftExpr);
+                try self.instructions.append(self.allocator, .{ .Copy = .{ .src = result, .dst = dst } });
                 return dst;
             },
         }
