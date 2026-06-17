@@ -97,7 +97,7 @@ pub const Parser = struct {
 
         self.ast.rootFun = Function{
             .name = identifier.word,
-            .body = self.blockItems.items,
+            .body = .{ .items = self.blockItems.items },
         };
     }
 
@@ -147,7 +147,24 @@ pub const Parser = struct {
     pub fn parseStatement(self: *Parser) !Statement {
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
 
-        if (tokn.tokenType == .RETURN_KEYW) {
+        if (tokn.tokenType == .OPEN_BRACE) {
+            try self.expectAndAdvance(TokenType.OPEN_BRACE);
+            var items: std.ArrayList(BlockItem) = .empty;
+
+            while (true) {
+                const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+                if (tok.tokenType == TokenType.CLOSE_BRACE) break;
+                const item = try self.parseBlockItem();
+                try items.append(self.allocator, item);
+            }
+
+            try self.expectAndAdvance(TokenType.CLOSE_BRACE);
+            return .{
+                .Compound = .{
+                    .items = try items.toOwnedSlice(self.allocator),
+                },
+            };
+        } else if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
             const expr = try self.parseExpression(0);
             std.debug.print("Current token {any}", .{self.tokens[self.tokenCursor]});
@@ -167,21 +184,10 @@ pub const Parser = struct {
             try self.ast.appendExpr(condId, cond);
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             // <statement>
-            var has_then_block = false;
-            if (self.peekCurrentToken()) |next| {
-                if (next.tokenType == TokenType.OPEN_BRACE) {
-                    has_then_block = true;
-                    self.advance();
-                }
-            }
             // parse statement
             const statementId = self.uuid.getUid();
             const statement = try self.parseStatement();
             try self.ast.appendStmnt(statementId, statement);
-            // Skip if close brace
-            if (has_then_block) {
-                try self.expectAndAdvance(TokenType.CLOSE_BRACE);
-            }
 
             var elseStatementId: ?StatementId = null;
 

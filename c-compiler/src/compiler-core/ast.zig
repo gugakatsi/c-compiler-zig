@@ -15,6 +15,7 @@ pub const Tree = struct {
 
     exprStorage: std.AutoHashMap(i32, Expr) = undefined,
     stmntStorage: std.AutoHashMap(i32, Statement) = undefined,
+    blockStorage: std.AutoHashMap(i32, Block) = undefined,
 
     pub fn init(allocator: std.mem.Allocator) Tree {
         return .{
@@ -50,6 +51,10 @@ pub const Tree = struct {
         try self.funs.append(self.allocator, fun);
     }
 
+    pub fn appendBlock(self: *Tree, id: i32, block: Block) !void {}
+
+    pub fn getBlock(self: *Tree, id: i32) ?Block {}
+
     pub fn appendStmnt(self: *Tree, id: i32, stmnt: Statement) !void {
         try self.stmntStorage.put(id, stmnt);
     }
@@ -78,6 +83,7 @@ pub const Tree = struct {
 pub const Statement = union(enum) {
     Return: ReturnStatement,
     If: IfStatement,
+    Compound: Compound,
     Expression: Expr,
     Null,
 
@@ -104,6 +110,14 @@ pub const ReturnStatement = struct {
         std.debug.print("[RETURN EXPR]", .{});
         self.returnValue.prettyPrint();
     }
+};
+
+pub const Compound = struct {
+    block: Block,
+};
+
+pub const Block = struct {
+    items: []BlockItem,
 };
 
 // Expressions
@@ -199,7 +213,7 @@ pub const UnaryOperator = enum {
 // Function
 pub const Function = struct {
     name: []const u8,
-    body: []BlockItem,
+    body: Block,
 
     pub fn prettyPrint(self: *Function) void {
         std.debug.print("FUNCTION NAME: {s}", .{self.name});
