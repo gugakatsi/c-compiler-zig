@@ -239,7 +239,7 @@ pub const Lexer = struct {
     }
 
     pub fn colonFamily(self: *Lexer) Token {
-        _ = self;
+        self.advance();
         return .{
             .tokenType = .COLON,
             .word = ":",
@@ -247,7 +247,7 @@ pub const Lexer = struct {
     }
 
     pub fn questionFamily(self: *Lexer) Token {
-        _ = self;
+        self.advance();
         return .{
             .tokenType = .QUESTION_MARK,
             .word = "?",

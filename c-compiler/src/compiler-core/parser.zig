@@ -179,19 +179,19 @@ pub const Parser = struct {
 
             // Else? including else-if
             var elseStatementId: ?StatementId = null;
-            const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+            tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
             if (tokn.tokenType == TokenType.ELSE_KEYW) {
                 self.advance();
                 tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
                 elseStatementId = self.uuid.getUid();
 
                 // ELSE or ELSE-IF basically
-                if (tokn.TokenType == TokenType.OPEN_BRACE) {
+                if (tokn.tokenType == TokenType.OPEN_BRACE) {
                     self.advance();
                     const stmnt = try self.parseStatement();
                     try self.expectAndAdvance(TokenType.CLOSE_BRACE);
                     try self.ast.appendStmnt(elseStatementId, stmnt);
-                } else if (tokenType.TokenType == TokenType.IF_KEYW) {
+                } else if (tokn.tokenType == TokenType.IF_KEYW) {
                     const stmnt = try self.parseStatement();
                     try self.ast.appendStmnt(elseStatementId, stmnt);
                 }

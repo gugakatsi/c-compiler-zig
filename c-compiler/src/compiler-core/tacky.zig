@@ -193,8 +193,8 @@ pub const Tacky = struct {
                 const innerExpr = try self.exprToTackyInstrs(expr);
                 _ = innerExpr;
             },
-            .If => |stmnt| {
-                try self.ifStatementToTackyInstrs(stmnt);
+            .If => |ifStmnt| {
+                try self.ifStatementToTackyInstrs(ifStmnt);
             },
             .Null => {
                 // nothing
@@ -215,23 +215,25 @@ pub const Tacky = struct {
             };
             // JumpIfZero else or continue
             try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
-            try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = falseLabel.identifier } });
+            try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = elseLabel.identifier } });
             // END LABEL
             const endLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
             const endLabel = TackyLabel{
                 .identifier = endLabelName,
             };
-            // statement of if 
-            const statement1 = self.ast.getStmnt(stmnt.statement) orelse  error.TackyErrorNoStmntWithIdDuringIfStmnt;
+            // statement of if
+            const statement1 = self.ast.getStmnt(stmnt.statement) orelse error.TackyErrorNoStmntWithIdDuringIfStmnt;
             const stmnt1 = try self.statementToTackyInstrs(statement1);
             try self.instructions.append(self.allocator, .{ .Jump = .{
                 .target = endLabel.identifier,
             } });
+            _ = stmnt1;
             // append else label
             try self.instructions.append(self.allocator, .{ .Label = elseLabel });
             // statement for else
-            const statement2 = self.ast.getStmnt(elseStatementId) orelse  error.TackyErrorNoStmntWithIdDuringIfStmnt;
-            const stmnt2 = try self.statementToTackyInstrs(statement2)
+            const statement2 = self.ast.getStmnt(elseStatementId) orelse error.TackyErrorNoStmntWithIdDuringIfStmnt;
+            const stmnt2 = try self.statementToTackyInstrs(statement2);
+            _ = stmnt2;
             // end label append
             try self.instructions.append(self.allocator, .{ .Label = endLabel });
         } else {
@@ -248,8 +250,9 @@ pub const Tacky = struct {
             try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
             try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = endLabel.identifier } });
             // if statement intsrs
-            const statement1 = self.ast.getStmnt(stmnt.statement) orelse  error.TackyErrorNoStmntWithIdDuringIfStmnt;
+            const statement1 = self.ast.getStmnt(stmnt.statement) orelse error.TackyErrorNoStmntWithIdDuringIfStmnt;
             const stmnt1 = try self.statementToTackyInstrs(statement1);
+            _ = stmnt1;
             try self.instructions.append(self.allocator, .{ .Jump = .{
                 .target = endLabel.identifier,
             } });

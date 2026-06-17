@@ -1,0 +1,2 @@
+0
+1679200 10547676 1781714182304010411 f2b4f0e7df7e3f0cb66def225d14610e 1 .zig-cache/o/6fec9f02f77af0339b00cbffa5aaeaca/Global test file
