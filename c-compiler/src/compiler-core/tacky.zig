@@ -16,6 +16,8 @@ const BlockItem = trees.BlockItem;
 const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
+const IfStatement = trees.IfStatement;
+const StatementId = trees.StatementId;
 const ExprId = trees.ExprId;
 
 const Token = tokens_mod.Token;
@@ -191,9 +193,43 @@ pub const Tacky = struct {
                 const innerExpr = try self.exprToTackyInstrs(expr);
                 _ = innerExpr;
             },
+            .If => |stmnt| {
+                try self.ifStatementToTackyInstrs(stmnt);
+            },
             .Null => {
                 // nothing
             },
+        }
+    }
+
+    pub fn ifStatementToTackyInstrs(self: *Tacky, stmnt: IfStatement) anyerror!void {
+        if (stmnt.elseStatement) |elseStatementId| {
+            const expr = self.ast.getExpr(stmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringDeclaration;
+            const condVal = try self.exprToTackyInstrs(expr);
+            const condName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
+            const condRes = TackyVal{ .Var = .{ .name = condName.identifier } };
+            // Else label
+            const elseLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
+            const elseLabel = TackyLabel{
+                .identifier = elseLabelName,
+            };
+            // JumpIfZero else or continue
+            try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
+            try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = falseLabel.identifier } });
+            // END LABEL
+            const endLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
+            const endLabel = TackyLabel{
+                .identifier = endLabelName,
+            };
+            // statement of if 
+            const stmnt1 = try self.statementToTackyInstrs(stmnt.statement);
+            try self.instructions.append(self.allocator, .{ .Jump = .{
+                .target = endLabel.identifier,
+            } });
+            // append else label
+            try self.instructions.append(self.allocator, .P{})
+        } else {
+
         }
     }
 
@@ -292,6 +328,7 @@ pub const Tacky = struct {
                 try self.instructions.append(self.allocator, .{ .Copy = .{ .src = result, .dst = dst } });
                 return dst;
             },
+            .Conditional => |conditional| {},
         }
     }
 
