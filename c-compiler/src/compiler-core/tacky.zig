@@ -207,7 +207,7 @@ pub const Tacky = struct {
             const expr = self.ast.getExpr(stmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
             const condVal = try self.exprToTackyInstrs(expr);
             const condName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
-            const condRes = TackyVal{ .Var = .{ .name = condName.identifier } };
+            const condRes = TackyVal{ .Var = .{ .name = condName } };
             // Else label
             const elseLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
             const elseLabel = TackyLabel{
@@ -222,7 +222,7 @@ pub const Tacky = struct {
                 .identifier = endLabelName,
             };
             // statement of if
-            const statement1 = self.ast.getStmnt(stmnt.statement) orelse error.TackyErrorNoStmntWithIdDuringIfStmnt;
+            const statement1 = self.ast.getStmnt(stmnt.thenStatement) orelse return error.TackyErrorNoStmntWithIdDuringIfStmnt;
             const stmnt1 = try self.statementToTackyInstrs(statement1);
             try self.instructions.append(self.allocator, .{ .Jump = .{
                 .target = endLabel.identifier,
@@ -231,7 +231,7 @@ pub const Tacky = struct {
             // append else label
             try self.instructions.append(self.allocator, .{ .Label = elseLabel });
             // statement for else
-            const statement2 = self.ast.getStmnt(elseStatementId) orelse error.TackyErrorNoStmntWithIdDuringIfStmnt;
+            const statement2 = self.ast.getStmnt(elseStatementId) orelse return error.TackyErrorNoStmntWithIdDuringIfStmnt;
             const stmnt2 = try self.statementToTackyInstrs(statement2);
             _ = stmnt2;
             // end label append
@@ -240,7 +240,7 @@ pub const Tacky = struct {
             const expr = self.ast.getExpr(stmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
             const condVal = try self.exprToTackyInstrs(expr);
             const condName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
-            const condRes = TackyVal{ .Var = .{ .name = condName.identifier } };
+            const condRes = TackyVal{ .Var = .{ .name = condName } };
             // EndLabel
             const endLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
             const endLabel = TackyLabel{
@@ -250,7 +250,7 @@ pub const Tacky = struct {
             try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
             try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = endLabel.identifier } });
             // if statement intsrs
-            const statement1 = self.ast.getStmnt(stmnt.statement) orelse error.TackyErrorNoStmntWithIdDuringIfStmnt;
+            const statement1 = self.ast.getStmnt(stmnt.thenStatement) orelse return error.TackyErrorNoStmntWithIdDuringIfStmnt;
             const stmnt1 = try self.statementToTackyInstrs(statement1);
             _ = stmnt1;
             try self.instructions.append(self.allocator, .{ .Jump = .{
@@ -366,14 +366,14 @@ pub const Tacky = struct {
                 const condExpr = self.ast.getExpr(conditional.condition) orelse return error.TackyErrorNoExprWithIdDuringAssignment;
                 const condVal = try self.exprToTackyInstrs(condExpr);
                 const condName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
-                const condRes = TackyVal{ .Var = .{ .name = condName.identifier } };
+                const condRes = TackyVal{ .Var = .{ .name = condName } };
                 // Expr2 label
                 const e2LabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
                 const e2Label = TackyLabel{
                     .identifier = e2LabelName,
                 };
                 // End Label
-                const endLabelName = try self.globalLabelVarRegistry.getLabelForFalse(self.allocator); // FIXME: change wtih forElse
+                const endLabelName = try self.globalLabelVarRegistry.getLabelForEnd(self.allocator); // FIXME: change wtih forElse
                 const endLabel = TackyLabel{
                     .identifier = endLabelName,
                 };
@@ -384,7 +384,9 @@ pub const Tacky = struct {
                 const e1Expr = self.ast.getExpr(conditional.leftExpr) orelse return error.TackyErrorNoExprWithIdDuringAssignment;
                 const e1 = try self.exprToTackyInstrs(e1Expr);
                 try self.instructions.append(self.allocator, .{ .Copy = .{ .src = e1, .dst = res } });
-                try self.instructions.append(self.allocator, .{ .Label = endLabel });
+                try self.instructions.append(self.allocator, .{ .Jump = .{
+                    .target = endLabel.identifier,
+                } });
                 // Append Expr2 Label
                 try self.instructions.append(self.allocator, .{ .Label = e2Label });
                 // Expr2 instrs
@@ -393,6 +395,7 @@ pub const Tacky = struct {
                 try self.instructions.append(self.allocator, .{ .Copy = .{ .src = e2, .dst = res } });
                 // EndLabel
                 try self.instructions.append(self.allocator, .{ .Label = endLabel });
+                return res;
             },
         }
     }
