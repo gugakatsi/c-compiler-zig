@@ -167,7 +167,6 @@ pub const SemanticAnalysis = struct {
                 try self.resolveExprId(bin.right, varMap);
                 return expr;
             },
-
             .UnaryOp => |un| {
                 try self.resolveExprId(un.expr, varMap);
                 return expr;

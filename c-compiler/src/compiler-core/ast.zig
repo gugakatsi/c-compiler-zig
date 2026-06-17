@@ -14,12 +14,14 @@ pub const Tree = struct {
     id: i32 = 0,
 
     exprStorage: std.AutoHashMap(i32, Expr) = undefined,
+    stmntStorage: std.AutoHashMap(i32, Statement) = undefined,
 
     pub fn init(allocator: std.mem.Allocator) Tree {
         return .{
             .allocator = allocator,
             .funs = .empty,
             .exprStorage = .init(allocator),
+            .stmntStorage = .init(allocator),
             .id = 0,
         };
     }
@@ -47,6 +49,14 @@ pub const Tree = struct {
         try self.funs.append(self.allocator, fun);
     }
 
+    pub fn appendStmnt(self: *Tree, id: i32, stmnt: Statement) !void {
+        try self.stmntStorage.put(id, stmnt);
+    }
+
+    pub fn getStmnt(self: *Tree, id: i32) ?Statement {
+        return self.stmntStorage.get(id);
+    }
+
     pub fn appendExpr(self: *Tree, id: i32, expr: Expr) !void {
         try self.exprStorage.put(id, expr);
     }
@@ -66,6 +76,7 @@ pub const Tree = struct {
 // Statements
 pub const Statement = union(enum) {
     Return: ReturnStatement,
+    If: IfStatement,
     Expression: Expr,
     Null,
 
@@ -76,6 +87,13 @@ pub const Statement = union(enum) {
             .Null => std.debug.print("[NULL STATEMENT]\n", .{}),
         }
     }
+};
+
+pub const StatementId = i32;
+pub const IfStatement = struct {
+    cond: ExprId,
+    thenStatement: StatementId,
+    elseStatement: ?StatementId = null,
 };
 
 pub const ReturnStatement = struct {
@@ -96,6 +114,7 @@ pub const Expr = union(enum) {
     BinaryOp: BinaryOperand,
     Var: Var,
     Assignment: Assignment,
+    Conditional: Conditional,
 
     pub fn prettyPrint(self: *Expr) void {
         switch (self) {
@@ -108,6 +127,9 @@ pub const Expr = union(enum) {
         }
     }
 };
+
+// <exp> ? <exp> : <exp>
+pub const Conditional = struct { condition: ExprId, leftExpr: ExprId, rightExpr: ExprId };
 
 // Block item
 pub const BlockItem = union(enum) {

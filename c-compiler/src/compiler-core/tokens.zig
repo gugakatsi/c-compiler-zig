@@ -91,6 +91,8 @@ pub const OperatorPrecedenceHelper = struct {
         try self.precMap.put(TOKENS.NOT_EQUALS, 30); // -
         try self.precMap.put(TOKENS.AMPERSANDS, 10); // -
         try self.precMap.put(TOKENS.TWO_VERTICAL_BARS, 5); // -
+        // Quesiton mark
+        try self.precMap.put(TOKENS.QUESTION_MARK, 3); // -
         // Equals
         try self.precMap.put(TOKENS.EQUALS, 1); // -
     }
