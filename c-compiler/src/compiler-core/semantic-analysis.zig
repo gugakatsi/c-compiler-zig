@@ -71,7 +71,7 @@ pub const SemanticAnalysis = struct {
         self.ast.deinit();
         self.transformedAst.deinit(); // DOUBLE FREE?
         try self.varMap.deinit();
-        self.arena.deinit();
+        // self.arena.deinit();
     }
 
     pub fn resolve(self: *SemanticAnalysis) !void {
@@ -120,11 +120,11 @@ pub const SemanticAnalysis = struct {
             },
             .If => |ifStmnt| {
                 try self.resolveExprId(ifStmnt.cond, varMap);
-                try self.resolveStatementId(ifStmnt.statement, varMap);
+                try self.resolveStatementId(ifStmnt.thenStatement, varMap);
                 if (ifStmnt.elseStatement) |elseStatementId| {
                     try self.resolveStatementId(elseStatementId, varMap);
                 }
-                return Statement{ .If = .{ .cond = ifStmnt.cond, .statement = ifStmnt.statement, .elseStatement = ifStmnt.elseStatement } };
+                return Statement{ .If = .{ .cond = ifStmnt.cond, .thenStatement = ifStmnt.thenStatement, .elseStatement = ifStmnt.elseStatement } };
             },
             .Null => return Statement.Null,
         };

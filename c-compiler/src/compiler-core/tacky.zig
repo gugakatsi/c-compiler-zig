@@ -145,7 +145,7 @@ pub const Tacky = struct {
             self.instructions.deinit(self.allocator);
         }
 
-        self.arena.deinit();
+        // self.arena.deinit();
     }
 
     pub fn convertToTacky(self: *Tacky) !void {
@@ -379,7 +379,7 @@ pub const Tacky = struct {
                 };
                 // JupmIfZero
                 try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
-                try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = endLabel.identifier } });
+                try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = e2Label.identifier } });
                 // Expr1 instrs
                 const e1Expr = self.ast.getExpr(conditional.leftExpr) orelse return error.TackyErrorNoExprWithIdDuringAssignment;
                 const e1 = try self.exprToTackyInstrs(e1Expr);
