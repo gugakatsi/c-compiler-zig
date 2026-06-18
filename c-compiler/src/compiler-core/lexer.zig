@@ -204,11 +204,30 @@ pub const Lexer = struct {
         if (TokenHelper.isReturnKeyW(word) != null) {
             return .{ .tokenType = .RETURN_KEYW, .word = word };
         }
+
+        // IF
         if (TokenHelper.isIfKeyword(word)) {
             return .{ .tokenType = .IF_KEYW, .word = word };
         }
         if (TokenHelper.isElseKeyword(word)) {
             return .{ .tokenType = .ELSE_KEYW, .word = word };
+        }
+
+        // LOOPS
+        if (TokenHelper.isDoKeyword(word)) {
+            return .{ .tokenType = .DO_KEYW, .word = word };
+        }
+        if (TokenHelper.isWhileKeyword(word)) {
+            return .{ .tokenType = .WHILE_KEYW, .word = word };
+        }
+        if (TokenHelper.isForKeyword(word)) {
+            return .{ .tokenType = .FOR_KEYW, .word = word };
+        }
+        if (TokenHelper.isBreakKeyword(word)) {
+            return .{ .tokenType = .BREAK_KEYW, .word = word };
+        }
+        if (TokenHelper.isContinueKeyword(word)) {
+            return .{ .tokenType = .CONTINUE_KEYW, .word = word };
         }
 
         return .{

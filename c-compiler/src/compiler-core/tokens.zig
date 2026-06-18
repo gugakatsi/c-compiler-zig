@@ -35,6 +35,13 @@ pub const TOKENS = enum {
     QUESTION_MARK,
     COLON,
 
+    // LOOPS
+    DO_KEYW,
+    WHILE_KEYW,
+    FOR_KEYW,
+    BREAK_KEYW,
+    CONTINUE_KEYW,
+
     // BINARY OPS
     MINUS_SIGN,
     PLUS_SIGN, // +
@@ -109,6 +116,28 @@ pub const TokenHelper = struct {
         _ = word;
     }
 
+    // LOOPS KEYWS
+    pub fn isDoKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "do");
+    }
+
+    pub fn isWhileKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "while");
+    }
+
+    pub fn isForKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "for");
+    }
+
+    pub fn isBreakKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "break");
+    }
+
+    pub fn isContinueKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "continue");
+    }
+
+    // IF KEYWS
     pub fn isIfKeyword(word: []const u8) bool {
         return std.mem.eql(u8, word, "if");
     }
