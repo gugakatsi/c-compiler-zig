@@ -144,7 +144,7 @@ pub const Parser = struct {
     }
 
     // <statement> ::= "return" <exp> ";"
-    pub fn parseStatement(self: *Parser) !Statement {
+    pub fn parseStatement(self: *Parser) anyerror!Statement {
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
 
         if (tokn.tokenType == .OPEN_BRACE) {

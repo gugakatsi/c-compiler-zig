@@ -147,7 +147,7 @@ pub const SemanticAnalysis = struct {
             },
             .Null => return Statement.Null,
             .Compound => |compound| {
-                const newVarMap = try varMap.clone(false);
+                var newVarMap = try varMap.clone(false);
                 defer newVarMap.deinit() catch unreachable;
                 try self.resolveBlockId(compound.block, &newVarMap);
                 return .{ .Compound = .{ .block = compound.block } };

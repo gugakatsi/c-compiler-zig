@@ -18,7 +18,10 @@ test {
     // _ = @import("./lexer-test-4.zig");
     // _ = @import("./parser-test-4.zig");
     // _ = @import("./tacky-test-4.zig");
-    _ = @import("./sem-analysis-test-4.zig");
+    // _ = @import("./sem-analysis-test-4.zig");
+    // _ = @import("./parser-test-5.zig");
+    // _ = @import("./sem-analysis-test-5.zig");
+    _ = @import("./tacky-test-5.zig");
 }
 
 test "test test" {

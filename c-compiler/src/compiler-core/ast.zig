@@ -23,6 +23,7 @@ pub const Tree = struct {
             .funs = .empty,
             .exprStorage = .init(allocator),
             .stmntStorage = .init(allocator),
+            .blockStorage = .init(allocator),
             .id = 0,
         };
     }
@@ -125,7 +126,7 @@ pub const Compound = struct {
     block: BlockId,
 };
 
-const BlockId = i32;
+pub const BlockId = i32;
 pub const Block = struct {
     items: []BlockItem,
 };
