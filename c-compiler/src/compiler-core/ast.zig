@@ -159,7 +159,15 @@ pub const DoWhile = struct {
 
 pub const For = struct { labelIdentifier: []const u8, init: ForInit, condition: ExprId, exp: ExprId, body: StatementId };
 
-pub const ForInit = union(enum) { Expr: ExprId, Declaration: Declaration };
+pub const InitDecl = struct {
+    decl: Declaration
+};
+
+pub const InitExpr = struct {
+    expr: ?ExprId = null,
+};
+
+pub const ForInit = union(enum) { InitExpr: InitExpr, Declaration: InitDecl };
 
 // Expressions
 pub const ExprId = i32; // ??
