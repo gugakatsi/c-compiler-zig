@@ -159,10 +159,12 @@ pub const Parser = struct {
             }
 
             try self.expectAndAdvance(TokenType.CLOSE_BRACE);
+
+            const blockId = self.uuid.getUid();
+            try self.ast.appendBlock(blockId, .{ .items = try items.toOwnedSlice(self.allocator) });
+
             return .{
-                .Compound = .{
-                    .items = try items.toOwnedSlice(self.allocator),
-                },
+                .Compound = .{ .block = blockId },
             };
         } else if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);

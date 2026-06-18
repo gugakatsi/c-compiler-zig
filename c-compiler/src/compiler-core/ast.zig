@@ -34,6 +34,11 @@ pub const Tree = struct {
         // if (self.rootFun.body.len > 0) {
         //     self.allocator.free(self.rootFun.body);
         // }
+        var it = self.blockStorage.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.value_ptr.items);
+        }
+        self.blockStorage.deinit();
 
         self.funs.deinit(self.allocator);
     }
@@ -51,9 +56,13 @@ pub const Tree = struct {
         try self.funs.append(self.allocator, fun);
     }
 
-    pub fn appendBlock(self: *Tree, id: i32, block: Block) !void {}
+    pub fn appendBlock(self: *Tree, id: i32, block: Block) !void {
+        try self.blockStorage.put(id, block);
+    }
 
-    pub fn getBlock(self: *Tree, id: i32) ?Block {}
+    pub fn getBlock(self: *Tree, id: i32) ?Block {
+        return self.blockStorage.get(id);
+    }
 
     pub fn appendStmnt(self: *Tree, id: i32, stmnt: Statement) !void {
         try self.stmntStorage.put(id, stmnt);
@@ -113,9 +122,10 @@ pub const ReturnStatement = struct {
 };
 
 pub const Compound = struct {
-    block: Block,
+    block: BlockId,
 };
 
+const BlockId = i32;
 pub const Block = struct {
     items: []BlockItem,
 };

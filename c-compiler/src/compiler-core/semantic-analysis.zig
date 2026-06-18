@@ -14,6 +14,8 @@ const UnaryOperator = trees.UnaryOperator;
 const BinaryOperand = trees.BinaryOperand;
 const BinaryOperator = trees.BinaryOperator;
 const BlockItem = trees.BlockItem;
+const Block = trees.Block;
+const BlockId = trees.BlockId;
 const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
@@ -28,9 +30,11 @@ const TokenType = tokens_mod.TOKENS;
 
 const TempVarRegistry = @import("./temp-registries.zig").TempVarRegistry;
 
+pub const VarMapEntry = struct { name: []const u8, fromCurrentBlock: bool = false };
+
 pub const VariableMap = struct {
     allocator: std.mem.Allocator,
-    varMap: std.StringHashMap([]const u8) = undefined,
+    varMap: std.StringHashMap(VarMapEntry) = undefined,
 
     pub fn init(allocator: std.mem.Allocator) VariableMap {
         return .{
@@ -39,16 +43,29 @@ pub const VariableMap = struct {
         };
     }
 
+    pub fn clone(self: *VariableMap, fromCurrentBlock: bool) !VariableMap {
+        var result = VariableMap.init(self.allocator);
+
+        var it = self.varMap.iterator();
+        while (it.next()) |entry| {
+            var copied = entry.value_ptr.*;
+            copied.fromCurrentBlock = fromCurrentBlock;
+            try result.varMap.put(entry.key_ptr.*, copied);
+        }
+
+        return result;
+    }
+
     pub fn deinit(self: *VariableMap) !void {
         self.varMap.deinit();
     }
 
-    pub fn getVar(self: *VariableMap, identifier: []const u8) ?[]const u8 {
+    pub fn getVar(self: *VariableMap, identifier: []const u8) ?VarMapEntry {
         return self.varMap.get(identifier);
     }
 
-    pub fn appendVar(self: *VariableMap, identifier: []const u8, uniqueName: []const u8) !void {
-        try self.varMap.put(identifier, uniqueName);
+    pub fn appendVar(self: *VariableMap, identifier: []const u8, entry: VarMapEntry) !void {
+        try self.varMap.put(identifier, entry);
     }
 };
 
@@ -75,8 +92,8 @@ pub const SemanticAnalysis = struct {
     }
 
     pub fn resolve(self: *SemanticAnalysis) !void {
-        for (self.ast.rootFun.body) |blockItem| {
-            try self.transformedBlockItems.append(self.allocator, try self.resolveBlockItem(blockItem));
+        for (self.ast.rootFun.body.items) |blockItem| {
+            try self.transformedBlockItems.append(self.allocator, try self.resolveBlockItem(blockItem, &self.varMap));
         }
         self.transformedAst.rootFun = .{
             .name = self.ast.rootFun.name,
@@ -84,23 +101,25 @@ pub const SemanticAnalysis = struct {
         };
     }
 
-    pub fn resolveBlockItem(self: *SemanticAnalysis, blockItem: BlockItem) anyerror!BlockItem {
+    pub fn resolveBlockItem(self: *SemanticAnalysis, blockItem: BlockItem, varMap: *VariableMap) anyerror!BlockItem {
         return switch (blockItem) {
             .declaration => |decl| {
-                return BlockItem{ .declaration = try self.resolveDeclaration(decl, &self.varMap) };
+                return BlockItem{ .declaration = try self.resolveDeclaration(decl, varMap) };
             },
             .statement => |stmnt| {
-                return BlockItem{ .statement = try self.resolveStatement(stmnt, &self.varMap) };
+                return BlockItem{ .statement = try self.resolveStatement(stmnt, varMap) };
             },
         };
     }
 
     pub fn resolveDeclaration(self: *SemanticAnalysis, declaration: Declaration, varMap: *VariableMap) anyerror!Declaration {
-        if (varMap.getVar(declaration.identifier) != null) {
-            return error.DuplicateVariableDeclaration;
+        if (varMap.getVar(declaration.identifier)) |entry| {
+            if (entry.fromCurrentBlock) {
+                return error.DuplicateVariableDeclaration;
+            }
         }
         const uniqueName = try self.globalTempVarRegistry.getTempVarNameWithPrefix(self.allocator, declaration.identifier);
-        try varMap.appendVar(declaration.identifier, uniqueName);
+        try varMap.appendVar(declaration.identifier, .{ .name = uniqueName, .fromCurrentBlock = true });
 
         const initExpr: ?ExprId = declaration.init;
         if (declaration.init) |initExpressionId| {
@@ -127,7 +146,27 @@ pub const SemanticAnalysis = struct {
                 return Statement{ .If = .{ .cond = ifStmnt.cond, .thenStatement = ifStmnt.thenStatement, .elseStatement = ifStmnt.elseStatement } };
             },
             .Null => return Statement.Null,
+            .Compound => |compound| {
+                const newVarMap = try varMap.clone(false);
+                defer newVarMap.deinit() catch unreachable;
+                try self.resolveBlockId(compound.block, &newVarMap);
+                return .{ .Compound = .{ .block = compound.block } };
+            },
         };
+    }
+
+    pub fn resolveBlockId(self: *SemanticAnalysis, blockId: BlockId, varMap: *VariableMap) !void {
+        const block = self.ast.getBlock(blockId) orelse return error.SemAnalysisMissingBlock;
+        const resolved = try self.resolveBlock(block, varMap);
+        try self.transformedAst.blockStorage.put(blockId, resolved);
+    }
+
+    pub fn resolveBlock(self: *SemanticAnalysis, block: Block, varMap: *VariableMap) anyerror!Block {
+        var items: std.ArrayList(BlockItem) = .empty;
+        for (block.items) |blockItem| {
+            try items.append(self.allocator, try self.resolveBlockItem(blockItem, varMap));
+        }
+        return Block{ .items = try items.toOwnedSlice(self.allocator) };
     }
 
     // FIXME: maybe just return wrapper
@@ -169,13 +208,8 @@ pub const SemanticAnalysis = struct {
                 };
             },
             .Var => |varExpr| {
-                if (varMap.getVar(varExpr.identifier)) |uniqueVarName| {
-                    return Expr{ .Var = .{
-                        .identifier = uniqueVarName,
-                    } };
-                } else {
-                    return error.UndeclaredVariable;
-                }
+                const entry = varMap.getVar(varExpr.identifier) orelse return error.UndeclaredVariable;
+                return .{ .Var = .{ .identifier = entry.name } };
             },
             .BinaryOp => |bin| {
                 try self.resolveExprId(bin.left, varMap);
