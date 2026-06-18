@@ -151,7 +151,7 @@ pub const Tacky = struct {
     pub fn convertToTacky(self: *Tacky) !void {
         const rootFun = self.ast.rootFun;
 
-        try self.getInstructions(rootFun.body);
+        try self.getInstructions(rootFun.body.items);
         // Hack to handle empty voids
         try self.instructions.append(self.allocator, .{
             .Return = .{ .val = .{
@@ -195,6 +195,10 @@ pub const Tacky = struct {
             },
             .If => |ifStmnt| {
                 try self.ifStatementToTackyInstrs(ifStmnt);
+            },
+            .Compound => |compound| {
+                const block = self.ast.getBlock(compound.block) orelse return error.TackyMissingBlock;
+                try self.getInstructions(block.items);
             },
             .Null => {
                 // nothing
