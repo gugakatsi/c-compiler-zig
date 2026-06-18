@@ -97,7 +97,7 @@ pub const SemanticAnalysis = struct {
         }
         self.transformedAst.rootFun = .{
             .name = self.ast.rootFun.name,
-            .body = self.transformedBlockItems.items,
+            .body = .{ .items = self.transformedBlockItems.items },
         };
     }
 
