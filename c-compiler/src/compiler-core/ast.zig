@@ -96,6 +96,11 @@ pub const Statement = union(enum) {
     Compound: Compound,
     Expression: Expr,
     Null,
+    Break: Break,
+    Continue: Continue,
+    While: While,
+    DoWhile: DoWhile,
+    For: For,
 
     pub fn prettyPrint(self: *Statement) void {
         switch (self.*) {
@@ -130,6 +135,31 @@ pub const BlockId = i32;
 pub const Block = struct {
     items: []BlockItem,
 };
+
+// LOOPS
+pub const Break = struct {
+    labelIdentifier: []const u8,
+};
+
+pub const Continue = struct {
+    labelIdentifier: []const u8,
+};
+
+pub const While = struct {
+    labelIdentifier: []const u8,
+    condition: ExprId,
+    body: StatementId,
+};
+
+pub const DoWhile = struct {
+    labelIdentifier: []const u8,
+    condition: ExprId,
+    body: StatementId,
+};
+
+pub const For = struct { labelIdentifier: []const u8, init: ForInit, condition: ExprId, exp: ExprId, body: StatementId };
+
+pub const ForInit = union(enum) { Expr: ExprId, Declaration: Declaration };
 
 // Expressions
 pub const ExprId = i32; // ??
