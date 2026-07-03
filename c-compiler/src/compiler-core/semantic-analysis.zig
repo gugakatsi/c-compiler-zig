@@ -105,10 +105,12 @@ pub const SemanticAnalysis = struct {
     }
 
     pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
-        for (self.transformedAst.rootFun.body.items) |blockItem| {
-            switch (blockItem) {
+        for (self.transformedAst.rootFun.body.items) |*blockItem| {
+            switch (blockItem.*) {
                 .statement => |stmnt| {
-                    _ = try self.labelStatement(stmnt, null);
+                    blockItem.* = .{
+                        .statement = try self.labelStatement(stmnt, null),
+                    };
                 },
                 .declaration => {},
             }
@@ -148,7 +150,7 @@ pub const SemanticAnalysis = struct {
                     "while",
                 );
 
-                const body = self.ast.getStmnt(whileStmnt.body) orelse return error.SemAnalysisMissingStmnt;
+                const body = self.transformedAst.getStmnt(whileStmnt.body) orelse return error.SemAnalysisMissingStmnt;
                 const labeledBody = try self.labelStatement(body, newLabel);
                 try self.transformedAst.stmntStorage.put(whileStmnt.body, labeledBody);
 
@@ -167,7 +169,7 @@ pub const SemanticAnalysis = struct {
                     "dowhile",
                 );
 
-                const body = self.ast.getStmnt(doWhileStmnt.body) orelse return error.SemAnalysisMissingStmnt;
+                const body = self.transformedAst.getStmnt(doWhileStmnt.body) orelse return error.SemAnalysisMissingStmnt;
                 const labeledBody = try self.labelStatement(body, newLabel);
                 try self.transformedAst.stmntStorage.put(doWhileStmnt.body, labeledBody);
 
@@ -202,12 +204,12 @@ pub const SemanticAnalysis = struct {
             },
 
             .If => |ifStmnt| {
-                const thenStmnt = self.ast.getStmnt(ifStmnt.thenStatement) orelse return error.SemAnalysisMissingStmnt;
+                const thenStmnt = self.transformedAst.getStmnt(ifStmnt.thenStatement) orelse return error.SemAnalysisMissingStmnt;
                 const labeledThen = try self.labelStatement(thenStmnt, currentLabel);
                 try self.transformedAst.stmntStorage.put(ifStmnt.thenStatement, labeledThen);
 
                 if (ifStmnt.elseStatement) |elseId| {
-                    const elseStmnt = self.ast.getStmnt(elseId) orelse return error.SemAnalysisMissingStmnt;
+                    const elseStmnt = self.transformedAst.getStmnt(elseId) orelse return error.SemAnalysisMissingStmnt;
                     const labeledElse = try self.labelStatement(elseStmnt, currentLabel);
                     try self.transformedAst.stmntStorage.put(elseId, labeledElse);
                 }
@@ -216,7 +218,7 @@ pub const SemanticAnalysis = struct {
             },
 
             .Compound => |compound| {
-                const block = self.ast.getBlock(compound.block) orelse return error.SemAnalysisMissingBlock;
+                const block = self.transformedAst.getBlock(compound.block) orelse return error.SemAnalysisMissingBlock;
 
                 var items: std.ArrayList(BlockItem) = .empty;
 
