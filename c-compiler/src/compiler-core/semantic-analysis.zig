@@ -297,10 +297,10 @@ pub const SemanticAnalysis = struct {
                 return .{ .For = .{ .labelIdentifier = forStmnt.labelIdentifier, .init = initStmnt, .condition = forStmnt.condition, .exp = forStmnt.exp, .body = forStmnt.body } };
             },
             .Break => {
-                return Statement.Break;
+                return stmnt;
             },
             .Continue => {
-                return Statement.Continue;
+                return stmnt;
             },
             // End of loop
             .Null => return Statement.Null,
@@ -319,9 +319,9 @@ pub const SemanticAnalysis = struct {
                 try self.resolveOptionalExpr(initExpr.expr, varMap);
                 return ForInit{ .InitExpr = .{ .expr = initExpr.expr } };
             },
-            .InitDecl => |initDeclr| {
+            .Declaration => |initDeclr| {
                 const declr = try self.resolveDeclaration(initDeclr.decl, varMap);
-                return ForInit{ .InitDecl = .{ .decl = declr } };
+                return ForInit{ .Declaration = .{ .decl = declr } };
             },
         }
     }

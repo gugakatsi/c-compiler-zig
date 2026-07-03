@@ -18,6 +18,7 @@ const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
 const StatementId = trees.StatementId;
+const ExprId = trees.ExprId;
 const ForInit = trees.ForInit;
 
 const Token = tokens_mod.Token;
@@ -179,15 +180,8 @@ pub const Parser = struct {
             try self.ast.appendExpr(condId, condition);
             try self.ast.appendStmnt(statementId, statement);
 
-            return .{
-                .While = .{
-                    .identifier = "while",
-                    .condition = condId,
-                    .body = statementId
-                }
-            };
+            return .{ .While = .{ .labelIdentifier = "while", .condition = condId, .body = statementId } };
         } else if (tokn.tokenType == .DO_KEYW) {
-            /// [possible do while]
             try self.expectAndAdvance(TokenType.DO_KEYW);
             const statement = try self.parseStatement();
             try self.expectAndAdvance(TokenType.WHILE_KEYW);
@@ -196,61 +190,38 @@ pub const Parser = struct {
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             try self.expectAndAdvance(TokenType.SEMICOLON);
 
-
             const condId = self.uuid.getUid();
             const statementId = self.uuid.getUid();
             try self.ast.appendExpr(condId, condition);
             try self.ast.appendStmnt(statementId, statement);
 
-            return .{
-                .DoWhile = .{
-                    .condition = condId,
-                    .labelIdentifier = "",
-                    .body = statementId
-                }
-            };
+            return .{ .DoWhile = .{ .condition = condId, .labelIdentifier = "", .body = statementId } };
         } else if (tokn.tokenType == .FOR_KEYW) {
             // For loop
             try self.expectAndAdvance(TokenType.FOR_KEYW);
             try self.expectAndAdvance(TokenType.OPEN_PARENTH);
-            const forInit =  try self.parseForInit(0); // Or Declaration
+            const forInit = try self.parseForInit(0); // Or Declaration
             try self.expectAndAdvance(TokenType.SEMICOLON);
-            const expr2Id = try self.parseOptionalExpression();
+            const expr2Id = try self.parseOptionalExpressionId();
             try self.expectAndAdvance(TokenType.SEMICOLON);
-            const expr3Id = try self.parseOptionalExpression();
+            const expr3Id = try self.parseOptionalExpressionId();
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             const statement = try self.parseStatement();
 
             const statementId = self.uuid.getUid();
-            try self.ast.appendStmnt(statementId, statement);
+            try self.ast.appendStmnt(statementId, statement); //
 
-            return .{
-                .For = .{
-                    .labelIdentifier = "for-loop-id",
-                    .forInit = forInit,
-                    .condition = expr2Id,
-                    .exp = expr3Id,
-                    .statement = statementId
-                }
-            };
+            return .{ .For = .{ .labelIdentifier = "for-loop-id", .init = forInit, .condition = expr2Id, .exp = expr3Id, .body = statementId } };
         } else if (tokn.tokenType == .BREAK_KEYW) {
             // Break
             try self.expectAndAdvance(TokenType.BREAK_KEYW);
             try self.expectAndAdvance(TokenType.SEMICOLON);
-            return .{
-                .Break = .{
-                    .labelIdentifier = "labelOfLoop"
-                }
-            };
+            return .{ .Break = .{ .labelIdentifier = "labelOfLoop" } };
         } else if (tokn.tokenType == .CONTINUE_KEYW) {
             // Continue
             try self.expectAndAdvance(TokenType.CONTINUE_KEYW);
             try self.expectAndAdvance(TokenType.SEMICOLON);
-            return .{
-                .Continue = .{
-                    .labelIdentifier = "labelOfLoop"
-                }
-            };
+            return .{ .Continue = .{ .labelIdentifier = "labelOfLoop" } };
         } else if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
             const expr = try self.parseExpression(0);
@@ -340,27 +311,22 @@ pub const Parser = struct {
 
     // <exp> ::= <int>
     pub fn parseForInit(self: *Parser, minPrec: i32) anyerror!ForInit {
+        _ = minPrec;
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         if (std.mem.eql(u8, tokn.word, "int")) {
             const declarationExpr = try self.parseDeclaration(0);
-            return ForInit{
-                .Declaration = declarationExpr,
-            };
+            return ForInit{ .Declaration = .{
+                .decl = declarationExpr,
+            } };
         } else if (tokn.tokenType == TokenType.SEMICOLON) {
-            return ForInit{
-                .InitExpr = .{}
-            };
+            return ForInit{ .InitExpr = .{} };
         } else {
             const expr = try self.parseExpression(0);
             const id = self.uuid.getUid();
             try self.ast.exprStorage.put(id, expr);
-            return ForInit{
-                .InitExpr = .{
-                    .expr = id
-                }
-            };
+            return ForInit{ .InitExpr = .{ .expr = id } };
         }
-    };
+    }
 
     pub fn parseOptionalExpressionId(self: *Parser) !?ExprId {
         const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
