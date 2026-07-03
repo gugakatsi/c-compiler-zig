@@ -206,20 +206,20 @@ pub const Tacky = struct {
             },
             .While => |whileStmnt| {
                 // Label: Continue
-                const continueLabelName = try self.globalLabelVarRegistry.prefixWith("continue", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const continueLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "continue", whileStmnt.labelIdentifier); // FIXME: change wtih forElse
                 const continueLabel = TackyLabel{
                     .identifier = continueLabelName,
                 };
                 try self.instructions.append(self.allocator, .{ .Label = continueLabel });
 
                 // Label: Break
-                const breakLabelName = try self.globalLabelVarRegistry.prefixWith("break", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const breakLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "break", whileStmnt.labelIdentifier); // FIXME: change wtih forElse
                 const breakLabel = TackyLabel{
                     .identifier = breakLabelName,
                 };
 
                 // Instr: cond
-                const condExpr = self.ast.getExpr(whileStmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
+                const condExpr = self.ast.getExpr(whileStmnt.condition) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
                 const condVal = try self.exprToTackyInstrs(condExpr);
 
                 // JumpIfZero: V, Start
@@ -242,13 +242,13 @@ pub const Tacky = struct {
             },
             .DoWhile => |whileStmnt| {
                 // Label: start
-                const startLabelName = try self.globalLabelVarRegistry.prefixWith("start", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const startLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "start", whileStmnt.labelIdentifier); // FIXME: change wtih forElse
                 const startLabel = TackyLabel{
                     .identifier = startLabelName,
                 };
                 try self.instructions.append(self.allocator, .{ .Label = startLabel });
                 // Label: Break
-                const breakLabelName = try self.globalLabelVarRegistry.prefixWith("break", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const breakLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "break", whileStmnt.labelIdentifier); // FIXME: change wtih forElse
                 const breakLabel = TackyLabel{
                     .identifier = breakLabelName,
                 };
@@ -257,7 +257,7 @@ pub const Tacky = struct {
                 const bodyStmnt = self.ast.getStmnt(whileStmnt.body) orelse return error.TackyErrorNoStmntWithIdDuringIfStmnt;
                 try self.statementToTackyInstrs(bodyStmnt);
                 // Label: continue
-                const continueLabelName = try self.globalLabelVarRegistry.prefixWith("continue", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const continueLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "continue", whileStmnt.labelIdentifier); // FIXME: change wtih forElse
                 const continueLabel = TackyLabel{
                     .identifier = continueLabelName,
                 };
@@ -276,9 +276,9 @@ pub const Tacky = struct {
             .For => |forStmnt| {
                 try self.forInitToInstrs(forStmnt.init);
 
-                const startLabelName = try self.globalLabelVarRegistry.prefixWith("start", forStmnt.labelIdentifier, self.allocator);
-                const continueLabelName = try self.globalLabelVarRegistry.prefixWith("continue", forStmnt.labelIdentifier, self.allocator);
-                const breakLabelName = try self.globalLabelVarRegistry.prefixWith("break", forStmnt.labelIdentifier, self.allocator);
+                const startLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "start", forStmnt.labelIdentifier);
+                const continueLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "continue", forStmnt.labelIdentifier);
+                const breakLabelName = try self.globalLabelVarRegistry.prefixWith(self.allocator, "break", forStmnt.labelIdentifier);
 
                 try self.instructions.append(self.allocator, .{
                     .Label = .{ .identifier = startLabelName },
@@ -318,16 +318,16 @@ pub const Tacky = struct {
                 });
             },
             .Break => |br| {
-                const target = try self.globalLabelVarRegistry.prefixWith("break", br.labelIdentifier, self.allocator);
+                const target = try self.globalLabelVarRegistry.prefixWith(self.allocator, "break", br.labelIdentifier);
                 try self.instructions.append(self.allocator, .{ .Jump = .{ .target = target } });
             },
             .Continue => |cont| {
-                const target = try self.globalLabelVarRegistry.prefixWith("continue", cont.labelIdentifier, self.allocator);
+                const target = try self.globalLabelVarRegistry.prefixWith(self.allocator, "continue", cont.labelIdentifier);
                 try self.instructions.append(self.allocator, .{ .Jump = .{ .target = target } });
             },
         }
     }
-    
+
     pub fn forInitToInstrs(self: *Tacky, initStmnt: ForInit) anyerror!void {
         switch (initStmnt) {
             .InitExpr => |initExpr| {
@@ -336,12 +336,12 @@ pub const Tacky = struct {
                     _ = try self.exprToTackyInstrs(condExpr);
                 }
             },
-            .Declaration => |declrtn| {
-                try self.declarationToTackyInstrs(declrtn);
+            .Declaration => |initDeclr| {
+                try self.declarationToTackyInstrs(initDeclr.decl);
             },
         }
     }
-
+    
     pub fn ifStatementToTackyInstrs(self: *Tacky, stmnt: IfStatement) anyerror!void {
         if (stmnt.elseStatement) |elseStatementId| {
             const expr = self.ast.getExpr(stmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;

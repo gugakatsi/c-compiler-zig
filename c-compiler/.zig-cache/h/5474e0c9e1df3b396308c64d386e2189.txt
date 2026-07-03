@@ -1,0 +1,2 @@
+0
+1601552 10555011 1783091812262060977 d780aa8deb69b7e9afacf6c87fcfcd7b 1 .zig-cache/o/3a2225581fe1d1abb4afa6ab68863aa9/Global test file

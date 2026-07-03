@@ -32,7 +32,7 @@ pub const LabelVarRegistry = struct {
 
     pub fn prefixWith(self: *LabelVarRegistry, allocator: std.mem.Allocator, prefix: []const u8, postfix: []const u8) ![]const u8 {
         _ = self;
-        return std.fmt.allocPrint(allocator, "{s}.{d}", .{ prefix, postfix });
+        return std.fmt.allocPrint(allocator, "{s}.{s}", .{ prefix, postfix });
     }
 
     pub fn getLabelForEnd(self: *LabelVarRegistry, allocator: std.mem.Allocator) ![]const u8 {
