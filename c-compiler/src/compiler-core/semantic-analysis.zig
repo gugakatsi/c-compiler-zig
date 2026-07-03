@@ -101,6 +101,18 @@ pub const SemanticAnalysis = struct {
             .name = self.ast.rootFun.name,
             .body = .{ .items = self.transformedBlockItems.items },
         };
+        try self.resolveStatementLabels();
+    }
+
+    pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
+        for (self.transformedAst.rootFun.body.items) |blockItem| {
+            switch (blockItem) {
+                .statement => |stmnt| {
+                    _ = try self.labelStatement(stmnt, null);
+                },
+                .declaration => {},
+            }
+        }
     }
 
     pub fn resolveBlockItem(self: *SemanticAnalysis, blockItem: BlockItem, varMap: *VariableMap) anyerror!BlockItem {
@@ -111,6 +123,123 @@ pub const SemanticAnalysis = struct {
             .statement => |stmnt| {
                 return BlockItem{ .statement = try self.resolveStatement(stmnt, varMap) };
             },
+        };
+    }
+
+    pub fn labelStatement(
+        self: *SemanticAnalysis,
+        stmnt: Statement,
+        currentLabel: ?[]const u8,
+    ) !Statement {
+        return switch (stmnt) {
+            .Break => {
+                const label = currentLabel orelse return error.BreakStatementOutsideOfLoop;
+                return .{ .Break = .{ .labelIdentifier = label } };
+            },
+
+            .Continue => {
+                const label = currentLabel orelse return error.ContinueStatementOutsideOfLoop;
+                return .{ .Continue = .{ .labelIdentifier = label } };
+            },
+
+            .While => |whileStmnt| {
+                const newLabel = try self.globalTempVarRegistry.getTempVarNameWithPrefix(
+                    self.allocator,
+                    "while",
+                );
+
+                const body = self.ast.getStmnt(whileStmnt.body) orelse return error.SemAnalysisMissingStmnt;
+                const labeledBody = try self.labelStatement(body, newLabel);
+                try self.transformedAst.stmntStorage.put(whileStmnt.body, labeledBody);
+
+                return .{
+                    .While = .{
+                        .labelIdentifier = newLabel,
+                        .condition = whileStmnt.condition,
+                        .body = whileStmnt.body,
+                    },
+                };
+            },
+
+            .DoWhile => |doWhileStmnt| {
+                const newLabel = try self.globalTempVarRegistry.getTempVarNameWithPrefix(
+                    self.allocator,
+                    "dowhile",
+                );
+
+                const body = self.ast.getStmnt(doWhileStmnt.body) orelse return error.SemAnalysisMissingStmnt;
+                const labeledBody = try self.labelStatement(body, newLabel);
+                try self.transformedAst.stmntStorage.put(doWhileStmnt.body, labeledBody);
+
+                return .{
+                    .DoWhile = .{
+                        .labelIdentifier = newLabel,
+                        .condition = doWhileStmnt.condition,
+                        .body = doWhileStmnt.body,
+                    },
+                };
+            },
+
+            .For => |forStmnt| {
+                const newLabel = try self.globalTempVarRegistry.getTempVarNameWithPrefix(
+                    self.allocator,
+                    "for",
+                );
+
+                const body = self.transformedAst.getStmnt(forStmnt.body) orelse return error.SemAnalysisMissingStmnt;
+                const labeledBody = try self.labelStatement(body, newLabel);
+                try self.transformedAst.stmntStorage.put(forStmnt.body, labeledBody);
+
+                return .{
+                    .For = .{
+                        .labelIdentifier = newLabel,
+                        .init = forStmnt.init,
+                        .condition = forStmnt.condition,
+                        .exp = forStmnt.exp,
+                        .body = forStmnt.body,
+                    },
+                };
+            },
+
+            .If => |ifStmnt| {
+                const thenStmnt = self.ast.getStmnt(ifStmnt.thenStatement) orelse return error.SemAnalysisMissingStmnt;
+                const labeledThen = try self.labelStatement(thenStmnt, currentLabel);
+                try self.transformedAst.stmntStorage.put(ifStmnt.thenStatement, labeledThen);
+
+                if (ifStmnt.elseStatement) |elseId| {
+                    const elseStmnt = self.ast.getStmnt(elseId) orelse return error.SemAnalysisMissingStmnt;
+                    const labeledElse = try self.labelStatement(elseStmnt, currentLabel);
+                    try self.transformedAst.stmntStorage.put(elseId, labeledElse);
+                }
+
+                return stmnt;
+            },
+
+            .Compound => |compound| {
+                const block = self.ast.getBlock(compound.block) orelse return error.SemAnalysisMissingBlock;
+
+                var items: std.ArrayList(BlockItem) = .empty;
+
+                for (block.items) |item| {
+                    switch (item) {
+                        .statement => |inner| {
+                            const labeled = try self.labelStatement(inner, currentLabel);
+                            try items.append(self.allocator, .{ .statement = labeled });
+                        },
+                        .declaration => |decl| {
+                            try items.append(self.allocator, .{ .declaration = decl });
+                        },
+                    }
+                }
+
+                try self.transformedAst.blockStorage.put(compound.block, .{
+                    .items = try items.toOwnedSlice(self.allocator),
+                });
+
+                return stmnt;
+            },
+
+            .Return, .Null, .Expression => return stmnt,
         };
     }
 

@@ -240,7 +240,7 @@ pub const Parser = struct {
             return .{
                 .Break = .{
                     .labelIdentifier = "labelOfLoop"
-                };
+                }
             };
         } else if (tokn.tokenType == .CONTINUE_KEYW) {
             // Continue
@@ -249,7 +249,7 @@ pub const Parser = struct {
             return .{
                 .Continue = .{
                     .labelIdentifier = "labelOfLoop"
-                };
+                }
             };
         } else if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
