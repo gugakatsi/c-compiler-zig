@@ -18,6 +18,7 @@ const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
 const IfStatement = trees.IfStatement;
 const StatementId = trees.StatementId;
+const ForInit = trees.ForInit;
 const ExprId = trees.ExprId;
 
 const Token = tokens_mod.Token;
@@ -202,6 +203,141 @@ pub const Tacky = struct {
             },
             .Null => {
                 // nothing
+            },
+            .While => |whileStmnt| {
+                // Label: Continue
+                const continueLabelName = try self.globalLabelVarRegistry.prefixWith("continue", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const continueLabel = TackyLabel{
+                    .identifier = continueLabelName,
+                };
+                try self.instructions.append(self.allocator, .{ .Label = continueLabel });
+
+                // Label: Break
+                const breakLabelName = try self.globalLabelVarRegistry.prefixWith("break", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const breakLabel = TackyLabel{
+                    .identifier = breakLabelName,
+                };
+
+                // Instr: cond
+                const condExpr = self.ast.getExpr(whileStmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
+                const condVal = try self.exprToTackyInstrs(condExpr);
+
+                // JumpIfZero: V, Start
+                const condName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
+                const condRes = TackyVal{ .Var = .{ .name = condName } };
+                try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
+                try self.instructions.append(self.allocator, .{ .JumpIfZero = .{ .condition = condRes, .target = breakLabel.identifier } });
+
+                // Instr: body
+                const bodyStmnt = self.ast.getStmnt(whileStmnt.body) orelse return error.TackyErrorNoStmntWithIdDuringIfStmnt;
+                try self.statementToTackyInstrs(bodyStmnt);
+
+                // Jump: continue
+                try self.instructions.append(self.allocator, .{ .Jump = .{
+                    .target = continueLabel.identifier,
+                } });
+
+                // Label: Break
+                try self.instructions.append(self.allocator, .{ .Label = breakLabel });
+            },
+            .DoWhile => |whileStmnt| {
+                // Label: start
+                const startLabelName = try self.globalLabelVarRegistry.prefixWith("start", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const startLabel = TackyLabel{
+                    .identifier = startLabelName,
+                };
+                try self.instructions.append(self.allocator, .{ .Label = startLabel });
+                // Label: Break
+                const breakLabelName = try self.globalLabelVarRegistry.prefixWith("break", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const breakLabel = TackyLabel{
+                    .identifier = breakLabelName,
+                };
+
+                // Instr: body
+                const bodyStmnt = self.ast.getStmnt(whileStmnt.body) orelse return error.TackyErrorNoStmntWithIdDuringIfStmnt;
+                try self.statementToTackyInstrs(bodyStmnt);
+                // Label: continue
+                const continueLabelName = try self.globalLabelVarRegistry.prefixWith("continue", whileStmnt.labelIdentifier, self.allocator); // FIXME: change wtih forElse
+                const continueLabel = TackyLabel{
+                    .identifier = continueLabelName,
+                };
+                try self.instructions.append(self.allocator, .{ .Label = continueLabel });
+                // Instr: cond
+                const condExpr = self.ast.getExpr(whileStmnt.condition) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
+                const condVal = try self.exprToTackyInstrs(condExpr);
+                // JumpIfZero: V, Start
+                const condName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
+                const condRes = TackyVal{ .Var = .{ .name = condName } };
+                try self.instructions.append(self.allocator, .{ .Copy = .{ .src = condVal, .dst = condRes } });
+                try self.instructions.append(self.allocator, .{ .JumpIfNotZero = .{ .condition = condRes, .target = startLabel.identifier } });
+                // Label
+                try self.instructions.append(self.allocator, .{ .Label = breakLabel });
+            },
+            .For => |forStmnt| {
+                try self.forInitToInstrs(forStmnt.init);
+
+                const startLabelName = try self.globalLabelVarRegistry.prefixWith("start", forStmnt.labelIdentifier, self.allocator);
+                const continueLabelName = try self.globalLabelVarRegistry.prefixWith("continue", forStmnt.labelIdentifier, self.allocator);
+                const breakLabelName = try self.globalLabelVarRegistry.prefixWith("break", forStmnt.labelIdentifier, self.allocator);
+
+                try self.instructions.append(self.allocator, .{
+                    .Label = .{ .identifier = startLabelName },
+                });
+
+                if (forStmnt.condition) |condId| {
+                    const condExpr = self.ast.getExpr(condId) orelse return error.TackyErrorNoExprWithIdDuringLoop;
+                    const condVal = try self.exprToTackyInstrs(condExpr);
+
+                    try self.instructions.append(self.allocator, .{
+                        .JumpIfZero = .{
+                            .condition = condVal,
+                            .target = breakLabelName,
+                        },
+                    });
+                }
+
+                const bodyStmnt = self.ast.getStmnt(forStmnt.body) orelse return error.TackyErrorNoStmntWithIdDuringLoop;
+
+                try self.statementToTackyInstrs(bodyStmnt);
+
+                try self.instructions.append(self.allocator, .{
+                    .Label = .{ .identifier = continueLabelName },
+                });
+
+                if (forStmnt.exp) |postId| {
+                    const postExpr = self.ast.getExpr(postId) orelse return error.TackyErrorNoExprWithIdDuringLoop;
+                    _ = try self.exprToTackyInstrs(postExpr);
+                }
+
+                try self.instructions.append(self.allocator, .{
+                    .Jump = .{ .target = startLabelName },
+                });
+
+                try self.instructions.append(self.allocator, .{
+                    .Label = .{ .identifier = breakLabelName },
+                });
+            },
+            .Break => |br| {
+                const target = try self.globalLabelVarRegistry.prefixWith("break", br.labelIdentifier, self.allocator);
+                try self.instructions.append(self.allocator, .{ .Jump = .{ .target = target } });
+            },
+            .Continue => |cont| {
+                const target = try self.globalLabelVarRegistry.prefixWith("continue", cont.labelIdentifier, self.allocator);
+                try self.instructions.append(self.allocator, .{ .Jump = .{ .target = target } });
+            },
+        }
+    }
+    
+    pub fn forInitToInstrs(self: *Tacky, initStmnt: ForInit) anyerror!void {
+        switch (initStmnt) {
+            .InitExpr => |initExpr| {
+                if (initExpr.expr) |exprId| {
+                    const condExpr = self.ast.getExpr(exprId) orelse return error.TackyErrorNoExprWithIdDuringLoop;
+                    _ = try self.exprToTackyInstrs(condExpr);
+                }
+            },
+            .Declaration => |declrtn| {
+                try self.declarationToTackyInstrs(declrtn);
             },
         }
     }
