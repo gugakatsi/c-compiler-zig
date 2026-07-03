@@ -157,11 +157,9 @@ pub const DoWhile = struct {
     body: StatementId,
 };
 
-pub const For = struct { labelIdentifier: []const u8, init: ForInit, condition: ExprId, exp: ExprId, body: StatementId };
+pub const For = struct { labelIdentifier: []const u8, init: ForInit, condition: ?ExprId = null, exp: ?ExprId = null, body: StatementId };
 
-pub const InitDecl = struct {
-    decl: Declaration
-};
+pub const InitDecl = struct { decl: Declaration };
 
 pub const InitExpr = struct {
     expr: ?ExprId = null,

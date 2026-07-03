@@ -20,6 +20,8 @@ const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
 
+const ForInit = trees.ForInit;
+
 const StatementId = trees.StatementId;
 const ExprId = trees.ExprId;
 
@@ -145,6 +147,33 @@ pub const SemanticAnalysis = struct {
                 }
                 return Statement{ .If = .{ .cond = ifStmnt.cond, .thenStatement = ifStmnt.thenStatement, .elseStatement = ifStmnt.elseStatement } };
             },
+            // Loops
+            .While => |whileStmnt| {
+                try self.resolveExprId(whileStmnt.condition, varMap);
+                try self.resolveStatementId(whileStmnt.body, varMap);
+                return .{ .While = .{ .labelIdentifier = whileStmnt.labelIdentifier, .condition = whileStmnt.condition, .body = whileStmnt.body } };
+            },
+            .DoWhile => |doWhile| {
+                try self.resolveExprId(doWhile.condition, varMap);
+                try self.resolveStatementId(doWhile.body, varMap);
+                return .{ .DoWhile = .{ .labelIdentifier = doWhile.labelIdentifier, .condition = doWhile.condition, .body = doWhile.body } };
+            },
+            .For => |forStmnt| {
+                var newVarMap = try varMap.clone(false);
+                defer newVarMap.deinit() catch unreachable;
+                const initStmnt = try self.resolveForInit(forStmnt.init, &newVarMap);
+                try self.resolveOptionalExpr(forStmnt.condition, &newVarMap);
+                try self.resolveOptionalExpr(forStmnt.exp, &newVarMap);
+                try self.resolveStatementId(forStmnt.body, &newVarMap);
+                return .{ .For = .{ .labelIdentifier = forStmnt.labelIdentifier, .init = initStmnt, .condition = forStmnt.condition, .exp = forStmnt.exp, .body = forStmnt.body } };
+            },
+            .Break => {
+                return Statement.Break;
+            },
+            .Continue => {
+                return Statement.Continue;
+            },
+            // End of loop
             .Null => return Statement.Null,
             .Compound => |compound| {
                 var newVarMap = try varMap.clone(false);
@@ -153,6 +182,25 @@ pub const SemanticAnalysis = struct {
                 return .{ .Compound = .{ .block = compound.block } };
             },
         };
+    }
+
+    pub fn resolveForInit(self: *SemanticAnalysis, initStmnt: ForInit, varMap: *VariableMap) anyerror!ForInit {
+        switch (initStmnt) {
+            .InitExpr => |initExpr| {
+                try self.resolveOptionalExpr(initExpr.expr, varMap);
+                return ForInit{ .InitExpr = .{ .expr = initExpr.expr } };
+            },
+            .InitDecl => |initDeclr| {
+                const declr = try self.resolveDeclaration(initDeclr.decl, varMap);
+                return ForInit{ .InitDecl = .{ .decl = declr } };
+            },
+        }
+    }
+
+    pub fn resolveOptionalExpr(self: *SemanticAnalysis, exprId: ?ExprId, varMap: *VariableMap) !void {
+        if (exprId) |id| {
+            try self.resolveExprId(id, varMap);
+        }
     }
 
     pub fn resolveBlockId(self: *SemanticAnalysis, blockId: BlockId, varMap: *VariableMap) !void {

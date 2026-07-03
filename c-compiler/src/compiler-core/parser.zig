@@ -106,7 +106,7 @@ pub const Parser = struct {
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         if (std.mem.eql(u8, tokn.word, "int")) {
             const declarationExpr = try self.parseDeclaration(0);
-            try self.expectAndAdvance(TokenType.SEMICOLON);
+            // try self.expectAndAdvance(TokenType.SEMICOLON);
             return BlockItem{
                 .declaration = declarationExpr,
             };
@@ -170,7 +170,7 @@ pub const Parser = struct {
             // While
             try self.expectAndAdvance(TokenType.WHILE_KEYW);
             try self.expectAndAdvance(TokenType.OPEN_PARENTH);
-            const condition = try self.parseExpression();
+            const condition = try self.parseExpression(0);
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             const statement = try self.parseStatement();
 
@@ -189,10 +189,10 @@ pub const Parser = struct {
         } else if (tokn.tokenType == .DO_KEYW) {
             /// [possible do while]
             try self.expectAndAdvance(TokenType.DO_KEYW);
-            const statement = self.parseStatement();
+            const statement = try self.parseStatement();
             try self.expectAndAdvance(TokenType.WHILE_KEYW);
             try self.expectAndAdvance(TokenType.OPEN_PARENTH);
-            const condition = try self.parseExpression();
+            const condition = try self.parseExpression(0);
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             try self.expectAndAdvance(TokenType.SEMICOLON);
 
@@ -213,20 +213,15 @@ pub const Parser = struct {
             // For loop
             try self.expectAndAdvance(TokenType.FOR_KEYW);
             try self.expectAndAdvance(TokenType.OPEN_PARENTH);
-            const forInit =  try self.parseForInit(); // Or Declaration
+            const forInit =  try self.parseForInit(0); // Or Declaration
             try self.expectAndAdvance(TokenType.SEMICOLON);
-            const expr2 = try self.parseOptionalExpression();
+            const expr2Id = try self.parseOptionalExpression();
             try self.expectAndAdvance(TokenType.SEMICOLON);
-            const expr3 = try self.parseOptionalExpression();
+            const expr3Id = try self.parseOptionalExpression();
             try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
             const statement = try self.parseStatement();
 
-
-            const expr2Id = self.uuid.getUid();
-            const expr3Id = self.uuid.getUid();
             const statementId = self.uuid.getUid();
-            try self.ast.appendExpr(expr2Id, expr2);
-            try self.ast.appendExpr(expr3Id, expr3);
             try self.ast.appendStmnt(statementId, statement);
 
             return .{
@@ -366,6 +361,19 @@ pub const Parser = struct {
             };
         }
     };
+
+    pub fn parseOptionalExpressionId(self: *Parser) !?ExprId {
+        const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+
+        if (tok.tokenType == TokenType.SEMICOLON or tok.tokenType == TokenType.CLOSE_PARENTH) {
+            return null;
+        }
+
+        const expr = try self.parseExpression(0);
+        const id = self.uuid.getUid();
+        try self.ast.appendExpr(id, expr);
+        return id;
+    }
 
     pub fn parseExpression(self: *Parser, minPrec: i32) anyerror!Expr {
         var left = try self.parseFactor();
