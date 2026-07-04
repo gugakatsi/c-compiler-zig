@@ -10,7 +10,7 @@ const TokenHelper = tokens_mod.TokenHelper;
 pub const Tree = struct {
     allocator: std.mem.Allocator,
     rootFun: Function = undefined,
-    funs: std.ArrayList(Function) = .empty,
+    funs: std.ArrayList(FunctionDeclaration) = .empty,
     id: i32 = 0,
 
     exprStorage: std.AutoHashMap(i32, Expr) = undefined,
@@ -53,7 +53,7 @@ pub const Tree = struct {
         // }
     }
 
-    pub fn appendFunction(self: *Tree, fun: Function) !void {
+    pub fn appendFunction(self: *Tree, fun: FunctionDeclaration) !void {
         try self.funs.append(self.allocator, fun);
     }
 
@@ -159,7 +159,7 @@ pub const DoWhile = struct {
 
 pub const For = struct { labelIdentifier: []const u8, init: ForInit, condition: ?ExprId = null, exp: ?ExprId = null, body: StatementId };
 
-pub const InitDecl = struct { decl: Declaration };
+pub const InitDecl = struct { decl: VariableDeclaration };
 
 pub const InitExpr = struct {
     expr: ?ExprId = null,
@@ -170,6 +170,29 @@ pub const ForInit = union(enum) { InitExpr: InitExpr, Declaration: InitDecl };
 // Expressions
 pub const ExprId = i32; // ??
 
+pub const FunctionCall = struct {
+    identifier: []const u8,
+    args: ?[]Expr = null,
+};
+
+pub const FunctionDeclaration = struct {
+    identifier: []const u8,
+    params: []FunctionParam,
+    body: ?Block,
+};
+
+pub const VariableType = union(enum) { Int, Void };
+
+pub const FunctionParam = struct {
+    variableType: VariableType,
+    identifier: []const u8,
+};
+
+pub const VariableDeclaration = struct {
+    identifier: []const u8,
+    init: ?ExprId,
+};
+
 pub const Expr = union(enum) {
     Int: i64,
     UnaryOp: UnaryOperand,
@@ -177,6 +200,7 @@ pub const Expr = union(enum) {
     Var: Var,
     Assignment: Assignment,
     Conditional: Conditional,
+    FunctionCall: FunctionCall,
 
     pub fn prettyPrint(self: *Expr) void {
         switch (self) {
@@ -209,10 +233,7 @@ pub const Assignment = struct {
     rightExpr: ExprId,
 };
 
-pub const Declaration = struct {
-    identifier: []const u8,
-    init: ?ExprId = null, // expr
-};
+pub const Declaration = union(enum) { VarDecl: VariableDeclaration, FuncDecl: FunctionDeclaration };
 
 // Binary OPS
 pub const BinaryOperand = struct {

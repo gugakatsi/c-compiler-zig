@@ -16,6 +16,9 @@ pub const TOKENS = enum {
     COMPLEMENT_OP,
     NEGATION_OP,
     DECREMENT_OP,
+    
+    // COMMA
+    COMMA,
 
     // LOGICAL AND RELATIONAL
     LOGICAL_EQUALS,

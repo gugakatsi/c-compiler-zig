@@ -93,6 +93,7 @@ pub const Lexer = struct {
                         .word = "}",
                     };
                 },
+                ',' => self.commaFamily(),
                 ':' => self.colonFamily(),
                 '?' => self.questionFamily(),
                 '=' => self.equalsFamily(),
@@ -262,6 +263,14 @@ pub const Lexer = struct {
         return .{
             .tokenType = .COLON,
             .word = ":",
+        };
+    }
+
+    pub fn commaFamily(self: *Lexer) Token {
+        self.advance();
+        return .{
+            .tokenType = .COMMA,
+            .word = ",",
         };
     }
 
