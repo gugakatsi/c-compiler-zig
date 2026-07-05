@@ -21,6 +21,7 @@ const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
 
+const VariableType = trees.VariableType;
 const ForInit = trees.ForInit;
 
 const StatementId = trees.StatementId;
@@ -72,6 +73,23 @@ pub const VariableMap = struct {
     }
 };
 
+pub const SymbolTable = struct {
+    allocator: std.mem.Allocator,
+    symMap: std.StringHashMap(VarMapEntry) = undefined,
+
+    pub fn deinit(self: *VariableMap) !void {
+        self.symMap.deinit();
+    }
+
+    pub fn getSym(self: *SymbolTable, identifier: []const u8) ?VarMapEntry {
+        return self.symMap.get(identifier);
+    }
+
+    pub fn appendSym(self: *SymbolTable, identifier: []const u8, entry: VariableType) !void {
+        try self.symMap.put(identifier, entry);
+    }
+};
+
 pub const SemanticAnalysis = struct {
     allocator: std.mem.Allocator,
     arena: *std.heap.ArenaAllocator,
@@ -101,17 +119,6 @@ pub const SemanticAnalysis = struct {
             const funcDecl = try self.resolveFunctionDeclaration(fun, &newVarMap);
             try self.transformedAst.appendFunction(funcDecl);
         }
-    }
-
-    pub fn resolveFunction(fun: FunctionDeclaration, varMap: *VariableMap) !void {
-        for (self.ast.rootFun.body.items) |blockItem| {
-            try self.transformedBlockItems.append(self.allocator, try self.resolveBlockItem(blockItem, varMap));
-        }
-        self.transformedAst.rootFun = .{
-            .name = self.ast.rootFun.name,
-            .body = .{ .items = self.transformedBlockItems.items },
-        };
-        try self.resolveStatementLabels();
     }
 
     pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
@@ -520,4 +527,80 @@ pub const SemanticAnalysis = struct {
             },
         };
     }
+
+    // Type check
+    pub fn typeCheckDeclaration(self: *SemanticAnalysis, decl: VariableDeclaration, symbols: *SymbolTable) !void {
+        switch(decl) {
+            .VarDecl => |varDecl| {
+                try self.typeCheckVariableDeclaration(varDecl);
+            },
+            .FuncDecl => |funDecl| {
+                try self.typeCheckFunctionDeclaration(funDecl);
+            }
+        }
+    }
+
+    pub fn typeCheckVariableDeclaration(self: *SemanticAnalysis, decl: VariableDeclaration, symbols: *SymbolTable) !void {
+        symbols.appendSym(decl.identifier, .Int);
+        if (decl.init) |initExprId| {
+            try self.typeCheckExprId(initExprId);
+        }
+    }
+
+    pub fn typeCheckFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, symbols: *SymbolTable) !void {
+        const funType = try self.funType(decl.params.length);
+        const hasBody = decl.body != null;
+        var alreadyDefined = false;
+
+        if (symbols.getSym(decl.identifier) != null) {
+            const oldDecl = symbols.get(decl.identifier) orelse return error.NoSymForFuncDeclr;
+            if (oldDecl.typeT != funType) {
+                return error.IncompatibleFunctionDeclarations;
+            }
+            alreadyDefined = true;
+            if (alreadyDefined and hasBody) {
+                return error.FunctionDefinedMoreThanOnce;
+            }
+        }
+
+        symbols.appendSym(decl.identifier, funType); //missing defined field
+
+        if (hasBody) {
+            for (decl.params) |param| {
+                symbols.appendSym(param.identifier, .Int);
+            }
+            try typeCheckBlock(decl.body);
+        }
+    }
+
+    pub fn typeCheckBlock(self: *SemanticAnalysis, block: Block, symbols: *SymbolTable) !void {
+
+    }
+
+    pub fn typeCheckExprId(self: *SemanticAnalysis, expr: Expr, symbols: *SymbolTable) !void {
+        const expr = self.ast.getExpr(exprId) orelse return error.SemAnalysisMissingExpr;
+        try self.typeCheckExpr(expr, symbols);
+    }
+
+    pub fn typeCheckExpr(self: *SemanticAnalysis, expr: Expr, symbols: *SymbolTable) !void {
+        switch(expr) {
+            .FunctionCall => |funDecl| {
+                fType = symbols.getSym(funDecl.identifier) orelse return error.SemNoFunDeclForIdentifier;
+                if (fType == .Int) {
+
+                } else if (fType.paramCount != funDecl.args.length) {
+
+                } 
+                for (funDecls.args) |arg| {
+                    try selftypeCheckExprId(arg, symbols);
+                }
+            },
+            .Var => |varExpr| {
+                if (self.symbols.get(varExpr.identifier).? != .Int) {
+                    return error.FunctionNameUsedAsVariable;
+                }
+            },
+        }
+    }
+
 };
