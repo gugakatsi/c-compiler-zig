@@ -34,11 +34,12 @@ const LabelVarRegistry = @import("./temp-registries.zig").LabelVarRegistry;
 // unary_operator = Complement | Negate
 
 pub const TackyProgram = struct {
-    function: TackyFunction,
+    function: []TackyFunction,
 };
 
 pub const TackyFunction = struct {
     identifier: []const u8,
+    params: []TackyParam,
     body: []TackyInstr,
 };
 
@@ -51,6 +52,7 @@ pub const TackyInstr = union(enum) {
     JumpIfZero: TackyJumpIfZero,
     JumpIfNotZero: TackyJumpIfNotZero,
     Label: TackyLabel,
+    FunCall: TackyFunCall,
 };
 
 pub const TackyNode = struct {};
@@ -107,6 +109,22 @@ pub const TackyLabel = struct {
     identifier: []const u8,
 };
 
+pub const TackyVarType = union(enum) {
+    .Int,
+    .Void
+};
+
+pub const TackyParam = struct {
+    variableType: TackyVarType,
+    identifier: []const u8,
+}
+
+pub const TackyFunCall = struct {
+    identifier: []const u8,
+    args: []TackyVal,
+    dst: TackyVal
+};
+
 pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, REMAINDER, AND, OR, NOT_EQUAL, EQUAL, LESS_THAN, GREATER_THAN, LESS_OR_EQUAL, GREATER_OR_EQUAL };
 
 pub const Tacky = struct {
@@ -150,6 +168,12 @@ pub const Tacky = struct {
     }
 
     pub fn convertToTacky(self: *Tacky) !void {
+        for (self.ast.funs) |func| {
+            try self.getInstructions(func.body.items);
+        }   
+    }
+
+    pub fn convertToTackyFun(self: *Tacky, fun: FunctionDeclaration) !TackyFunction {
         const rootFun = self.ast.rootFun;
 
         try self.getInstructions(rootFun.body.items);
@@ -167,6 +191,29 @@ pub const Tacky = struct {
                 .body = instrs,
             },
         };
+    }
+
+    pub fn convertToTackyFunCall(self: *Tacky, fun: FunctionCall) !TackyVal {
+        // execute Expression -> convert them to tacky instrs
+        // V1,V2 , copy results
+        // result = FunCall(fun, [v1, v2, v2])
+        var args: std.ArrayList(TackyVal) = .empty;
+        for (fun.args) |arg| {
+            const des = try self.exprToTackyInstrs();
+            try args.append(self.allocator, des);
+        }
+        // Create result var
+        const resultName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
+        const result = TackyVal{ .Var = .{ .name = resultName } };
+        // Call
+        try self.instructions.append(self.allocator, .{
+            .FunctionCall = .{
+                .identifier = fun.identifier,
+                .args = args.toOwnedSlice(self.allocator),
+                .dst = result
+            } 
+        });
+        return result;
     }
 
     pub fn getInstructions(self: *Tacky, blockItems: []BlockItem) !void {
