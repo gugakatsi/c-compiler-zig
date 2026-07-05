@@ -172,7 +172,7 @@ pub const ExprId = i32; // ??
 
 pub const FunctionCall = struct {
     identifier: []const u8,
-    args: ?[]Expr = null,
+    args: ?[]ExprId = null,
 };
 
 pub const FunctionDeclaration = struct {
