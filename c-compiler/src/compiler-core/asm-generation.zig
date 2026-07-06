@@ -19,12 +19,13 @@ const TackyJumpIfNotZero = tacky.TackyJumpIfNotZero;
 const TackyLabel = tacky.TackyLabel;
 
 pub const AsmProgram = struct {
-    function: AsmFunction,
+    function: []AsmFunction,
 };
 
 pub const AsmFunction = struct {
     name: []const u8,
     instructions: []AsmInstruction,
+    stackSize: i32 = 0,
 };
 
 pub const AsmInstruction = union(enum) {
@@ -193,6 +194,11 @@ pub const Register = enum {
     DX,
     R10,
     R11,
+    R9,
+    R8,
+    SI,
+    DI,
+    CX,
 
     pub fn toStr(self: Register, byteCount: usize) []const u8 {
         if (byteCount == 1) {
@@ -211,6 +217,16 @@ pub const Register = enum {
             .R11 => "%r11d",
         };
     }
+};
+
+pub const DeallocateStack = struct { bytes: i32 };
+
+pub const Push = struct {
+    operand: Operand,
+};
+
+pub const Call = struct {
+    identifier: []const u8,
 };
 
 // program = Program(function_definition)
@@ -250,7 +266,7 @@ pub const AsmGeneration = struct {
     pseudoIdentifiersMap: std.StringHashMap(StackSlot),
 
     tackyProgram: *const TackyProgram,
-    programOutput: ?AsmProgram = null,
+    programOutput: ?[]AsmFunction = null,
 
     pub fn init(allocator: std.mem.Allocator, tackyProgram: *const TackyProgram) AsmGeneration {
         return .{
@@ -275,22 +291,54 @@ pub const AsmGeneration = struct {
     }
 
     pub fn build(self: *AsmGeneration) !void {
-        const rootFun = self.tackyProgram.function;
+        const funcs: std.ArrayList(AsmFunction) = .empty;
+        for (self.tackyProgram.functions) |func| {
+            const asmFunc = try self.genFunction(func);
+            try funcs.append(self.allocator, asmFunc);
+        }
+        return funcs.toOwnedSlice(self.allocator);
+    }
 
-        try self.genInstructions(rootFun.body);
+    pub fn genFunction(self: *AsmGeneration, func: TackyFunction) !AsmFunction {
+        const intrs = [];
+        const paramsInstrs = try self.genFuncParams(func.params, instrs);
+        const bodyInstrs = try self.genInstructions(func.body, instrs);
         try self.compilerPass();
-
-        const instrs = try self.compiledPassedInstrs.toOwnedSlice(self.allocator);
-
-        self.programOutput = .{
-            .function = .{
-                .name = rootFun.identifier,
-                .instructions = instrs,
-            },
+        return .{
+            .name = func.identifier,
+            .instructions = instrs.toOwnedSlice(self.allocator)
         };
     }
 
-    pub fn genInstructions(self: *AsmGeneration, tackyInstrs: []const TackyInstr) !void {
+    pub fn genParams(self: *AsmGeneration, func: []TackyParam, instrs: *std.ArrayList(TackyInstr)) ![]TackyInstr {
+        const registersArgs = try self.getRegArgs(func);
+        const stackArgs = try self.getStackArgs(func);
+
+        // Reg args
+        for (registersArgs) |arg| {
+            const reg = try self.getCurrentReg();
+            try instrs.append(self.allocator, .{
+                .Move = .{ .from = .{ .Register = .AX }, .to = .{ .Pseudo = .{ 
+                    .identifier = arg.identifier
+                }} },
+            });
+        }
+
+        // Stack args
+        for (stackArgs) |arg| {
+            const stackNum = try self.getCurrentStack();
+            try instrs.append(self.allocator, .{
+                .Move = .{ .from = .{ .Stack = .{
+                    .offset = stackNum
+                } }, .to = .{ .Pseudo = .{ 
+                    .identifier = arg.identifier
+                }} },
+            });
+            try self.currentStackIncrease();
+        }
+    }
+
+    pub fn genInstructions(self: *AsmGeneration, tackyInstrs: []const TackyInstr, instrs: *std.ArrayList(TackyInstr)) !void {
         for (tackyInstrs) |instr| {
             switch (instr) {
                 .Return => |ret| try self.genReturn(ret),
@@ -497,6 +545,101 @@ pub const AsmGeneration = struct {
             .Unary = .{
                 .operator = op,
                 .operand = dst,
+            },
+        });
+    }
+
+    pub fn genFunctionCall(self: *AsmGeneration, funCall: TackyFunCall) !void {
+        // arg regs = DI, SI, DX, CX, R8, R9
+        // adjust stack alignment
+        var stackPadding = 0;
+        if (@mod((funCall.args.length), 2) != 0) {
+            stackPadding = 8;
+        }
+
+        const regArgs = []; // 1st 6
+        const stackArgs = []; // rmng
+
+        if (stackPadding != 0) {
+            // AllocateStack
+            try self.instructions.append(self.allocator, .{
+                .AllocateStack = .{
+                    .bytes = stackPadding
+                }
+            });
+        }
+
+        // pass args in registers
+        var regIndex = 0;
+        for (argRegisters) |tackyArg| {
+            const assmblyArg = try self.convertOperand(tackyArg);
+            try self.instructions.append(self.allocator, .{
+                .Move = .{
+                    .from = assmblyArg,
+                    .to = .{
+                        .Register = .AX
+                    }
+                },
+            });
+            // increase regIndex , need helper
+        }
+
+        // pass args on stack reverse()
+        for (stackArgs) |stackArgs| {
+            const assemblyArg = try self.convertOperand(stackArgs);
+            switch(assemblyArg) {
+                .Register, .Imm => {
+                    try self.instructions.append(self.allocator, .{
+                        .Push = .{
+                            .operand = assemblyArg
+                        }
+                    });
+                },
+                else => {
+                    try self.instructions.append(self.allocator, .{
+                        .Move = .{
+                            .from = assemblyArg,
+                            .to = .{
+                                .Register = .AX
+                            }
+                        },
+                    });
+                    try self.instructions.append(self.allocator, .{
+                        .Push = .{
+                            .operand = .{
+                                .Register = .AX
+                            }
+                        }
+                    });
+                }
+            }
+        }
+
+        // emit call instrs
+        try self.instructions.append(self.allocator, .{
+            .Call = .{
+                .identifier = funCall.identifier
+            }
+        });
+
+        // adjust stack pointer
+        const bytesToRemove = 8 * stackArgs.length + stackPadding;
+        if (bytesToRemove != 0) {
+            try self.instructions.append(self.allocator, .{
+                .DeallocateStack = .{
+                    .bytes = bytesToRemove
+                }
+            });
+        }
+
+        // retrieve return value
+        const assemblyDst = try self.convertOperand(funCall.dst);
+        try self.instructions.append(self.allocator, .{
+            .Move = .{
+                .from = assemblyDst,
+                .to = .{
+                    .Register = .AX
+                }
             },
         });
     }
@@ -821,6 +964,9 @@ pub const AsmGeneration = struct {
                 .IDiv = .{
                     .operand = try self.fixOperandPseudo(idivInstr.operand),
                 },
+            },
+            .Push => |pushInstr| .{
+                
             },
             else => instr,
         };

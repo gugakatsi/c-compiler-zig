@@ -34,7 +34,7 @@ const LabelVarRegistry = @import("./temp-registries.zig").LabelVarRegistry;
 // unary_operator = Complement | Negate
 
 pub const TackyProgram = struct {
-    function: []TackyFunction,
+    functions: []TackyFunction,
 };
 
 pub const TackyFunction = struct {
