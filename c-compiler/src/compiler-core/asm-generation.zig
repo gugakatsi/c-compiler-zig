@@ -19,7 +19,7 @@ const TackyJumpIfNotZero = tacky.TackyJumpIfNotZero;
 const TackyLabel = tacky.TackyLabel;
 
 pub const AsmProgram = struct {
-    function: []AsmFunction,
+    functions: []AsmFunction,
 };
 
 pub const AsmFunction = struct {

@@ -24,15 +24,13 @@ pub const CodeEmission = struct {
     }
 
     pub fn buildCode(self: *CodeEmission) !void {
-        try self.writeProgram(self.program);
+        for (AsmProgram.functions) |asmFunc| {
+            try self.writeFunction(asmFunc, self.allocator);
+        }
     }
 
     pub fn toStr(self: *CodeEmission) []const u8 {
         return self.asmCode.items;
-    }
-
-    pub fn writeProgram(self: *CodeEmission, program: AsmProgram) !void {
-        try self.writeFunction(program.function);
     }
 
     pub fn writeFunction(self: *CodeEmission, fun: AsmFunction) !void {
@@ -50,6 +48,15 @@ pub const CodeEmission = struct {
 
     pub fn writeInstr(self: *CodeEmission, instr: AsmInstruction) !void {
         switch (instr) {
+            .DeallocateStack => |deallocStack| {
+                try self.writeDeallocateStackInstr(deallocStack);
+            },
+            .Push => |push| {
+                try self.writePushInstr(push);
+            },
+            .Call => |call| {
+                try self.writeCallInstr(call);
+            },
             .Move => |mov| try self.writeMovInstr(mov),
             .Unary => |unary| try self.writeUnaryInstr(unary),
             .Binary => |binary| try self.writeBinaryInstr(binary),
@@ -66,6 +73,21 @@ pub const CodeEmission = struct {
                 return error.CodeEmissionErrorNoSuchInstrSupport;
             },
         }
+    }
+
+    pub fn writeDeallocateStackInstr(self: *CodeEmission, instr: DeallocateStack) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print("addq ${d}, %rsp\n", .{instr.bytes});
+    }
+
+    pub fn writePushInstr(self: *CodeEmission, instr: Push) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print("pushq ${s}\n", .{self.convertOperand(instr.operand)});
+    }
+
+    pub fn writeCallInstr(self: *CodeEmission, instr: Call) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print("call ${s}\n", .{instr.identifier});
     }
 
     pub fn writeLabelInstr(self: *CodeEmission, instr: asmGen.AsmLabelInstr) !void {
