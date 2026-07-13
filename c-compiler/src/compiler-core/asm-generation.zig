@@ -300,9 +300,9 @@ pub const AsmGeneration = struct {
     }
 
     pub fn genFunction(self: *AsmGeneration, func: TackyFunction) !AsmFunction {
-        const intrs = [];
-        const paramsInstrs = try self.genFuncParams(func.params, instrs);
-        const bodyInstrs = try self.genInstructions(func.body, instrs);
+        const intrs: std.ArrayList(AsmInstruction) = .empty;
+        const paramsInstrs = try self.genFuncParams(func.params, &instrs);
+        const bodyInstrs = try self.genInstructions(func.body, &instrs);
         try self.compilerPass();
         return .{
             .name = func.identifier,

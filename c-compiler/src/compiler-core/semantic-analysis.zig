@@ -34,54 +34,54 @@ const TokenType = tokens_mod.TOKENS;
 
 const TempVarRegistry = @import("./temp-registries.zig").TempVarRegistry;
 
-pub const VarMapEntry = struct { name: []const u8, newName: []const u8 = "newname", fromCurrentScope: bool = false, hasLinkage: bool = false };
+pub const IdentifierMapEntry = struct { name: []const u8, newName: []const u8 = "newname", fromCurrentScope: bool = false, hasLinkage: bool = false };
 
-pub const VariableMap = struct {
+pub const IdentifierMap = struct {
     allocator: std.mem.Allocator,
-    varMap: std.StringHashMap(VarMapEntry) = undefined,
+    IdentifierMap: std.StringHashMap(IdentifierMapEntry) = undefined,
 
-    pub fn init(allocator: std.mem.Allocator) VariableMap {
+    pub fn init(allocator: std.mem.Allocator) IdentifierMap {
         return .{
             .allocator = allocator,
-            .varMap = .init(allocator),
+            .IdentifierMap = .init(allocator),
         };
     }
 
-    pub fn clone(self: *VariableMap, fromCurrentBlock: bool) !VariableMap {
-        var result = VariableMap.init(self.allocator);
+    pub fn clone(self: *IdentifierMap, fromCurrentBlock: bool) !IdentifierMap {
+        var result = IdentifierMap.init(self.allocator);
 
-        var it = self.varMap.iterator();
+        var it = self.IdentifierMap.iterator();
         while (it.next()) |entry| {
             var copied = entry.value_ptr.*;
-            copied.fromCurrentBlock = fromCurrentBlock;
-            try result.varMap.put(entry.key_ptr.*, copied);
+            copied.fromCurrentScope = fromCurrentBlock;
+            try result.IdentifierMap.put(entry.key_ptr.*, copied);
         }
 
         return result;
     }
 
-    pub fn deinit(self: *VariableMap) !void {
-        self.varMap.deinit();
+    pub fn deinit(self: *IdentifierMap) !void {
+        self.IdentifierMap.deinit();
     }
 
-    pub fn getVar(self: *VariableMap, identifier: []const u8) ?VarMapEntry {
-        return self.varMap.get(identifier);
+    pub fn getVar(self: *IdentifierMap, identifier: []const u8) ?IdentifierMapEntry {
+        return self.IdentifierMap.get(identifier);
     }
 
-    pub fn appendVar(self: *VariableMap, identifier: []const u8, entry: VarMapEntry) !void {
-        try self.varMap.put(identifier, entry);
+    pub fn appendVar(self: *IdentifierMap, identifier: []const u8, entry: IdentifierMapEntry) !void {
+        try self.IdentifierMap.put(identifier, entry);
     }
 };
 
 pub const SymbolTable = struct {
     allocator: std.mem.Allocator,
-    symMap: std.StringHashMap(VarMapEntry) = undefined,
+    symMap: std.StringHashMap(IdentifierMapEntry) = undefined,
 
-    pub fn deinit(self: *VariableMap) !void {
+    pub fn deinit(self: *IdentifierMap) !void {
         self.symMap.deinit();
     }
 
-    pub fn getSym(self: *SymbolTable, identifier: []const u8) ?VarMapEntry {
+    pub fn getSym(self: *SymbolTable, identifier: []const u8) ?IdentifierMapEntry {
         return self.symMap.get(identifier);
     }
 
@@ -98,25 +98,25 @@ pub const SemanticAnalysis = struct {
     transformedBlockItems: std.ArrayList(BlockItem) = .empty,
     transformedAst: Tree = undefined,
 
-    identifierMap: VariableMap = undefined,
+    identifierMap: IdentifierMap = undefined,
     globalTempVarRegistry: *TempVarRegistry = undefined,
 
     pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree, tempVarRegistry: *TempVarRegistry) SemanticAnalysis {
-        return .{ .arena = arenaAllocator, .allocator = arenaAllocator.allocator(), .ast = tree, .transformedBlockItems = .empty, .globalTempVarRegistry = tempVarRegistry, .varMap = VariableMap.init(arenaAllocator.allocator()), .transformedAst = Tree.init(arenaAllocator.allocator()) };
+        return .{ .arena = arenaAllocator, .allocator = arenaAllocator.allocator(), .ast = tree, .transformedBlockItems = .empty, .globalTempVarRegistry = tempVarRegistry, .IdentifierMap = IdentifierMap.init(arenaAllocator.allocator()), .transformedAst = Tree.init(arenaAllocator.allocator()) };
     }
 
     pub fn deinit(self: *SemanticAnalysis) !void {
         self.ast.deinit();
         self.transformedAst.deinit(); // DOUBLE FREE?
-        try self.varMap.deinit();
+        try self.IdentifierMap.deinit();
         // self.arena.deinit();
     }
 
     pub fn resolve(self: *SemanticAnalysis) !void {
         for (self.ast.funs) |fun| {
-            var newVarMap = try self.varMap.clone(false);
-            defer newVarMap.deinit() catch unreachable;
-            const funcDecl = try self.resolveFunctionDeclaration(fun, &newVarMap);
+            var newIdentifierMap = try self.IdentifierMap.clone(false);
+            defer newIdentifierMap.deinit() catch unreachable;
+            const funcDecl = try self.resolveFunctionDeclaration(fun, &newIdentifierMap);
             try self.transformedAst.appendFunction(funcDecl);
         }
     }
@@ -134,13 +134,13 @@ pub const SemanticAnalysis = struct {
         }
     }
 
-    pub fn resolveBlockItem(self: *SemanticAnalysis, blockItem: BlockItem, varMap: *VariableMap) anyerror!BlockItem {
+    pub fn resolveBlockItem(self: *SemanticAnalysis, blockItem: BlockItem, IdentifierMap: *IdentifierMap) anyerror!BlockItem {
         return switch (blockItem) {
             .declaration => |decl| {
-                return BlockItem{ .declaration = try self.resolveDeclaration(decl, varMap) };
+                return BlockItem{ .declaration = try self.resolveDeclaration(decl, IdentifierMap) };
             },
             .statement => |stmnt| {
-                return BlockItem{ .statement = try self.resolveStatement(stmnt, varMap) };
+                return BlockItem{ .statement = try self.resolveStatement(stmnt, IdentifierMap) };
             },
         };
     }
@@ -262,20 +262,20 @@ pub const SemanticAnalysis = struct {
         };
     }
 
-    pub fn resolveDeclaration(self: *SemanticAnalysis, decl: Declaration, varMap: *VariableMap) anyerror!Declaration {
+    pub fn resolveDeclaration(self: *SemanticAnalysis, decl: Declaration, IdentifierMap: *IdentifierMap) anyerror!Declaration {
         switch(decl) {
             .VarDecl => |declaration| {
-                if (varMap.getVar(declaration.identifier)) |entry| {
+                if (IdentifierMap.getVar(declaration.identifier)) |entry| {
                     if (entry.fromCurrentBlock) {
                         return error.DuplicateVariableDeclaration;
                     }
                 }
                 const uniqueName = try self.globalTempVarRegistry.getTempVarNameWithPrefix(self.allocator, declaration.identifier);
-                try varMap.appendVar(declaration.identifier, .{ .name = uniqueName, .fromCurrentBlock = true });
+                try IdentifierMap.appendVar(declaration.identifier, .{ .name = uniqueName, .fromCurrentBlock = true });
 
                 const initExpr: ?ExprId = declaration.init;
                 if (declaration.init) |initExpressionId| {
-                    try self.resolveExprId(initExpressionId, varMap);
+                    try self.resolveExprId(initExpressionId, IdentifierMap);
                 }
 
                 return .{ 
@@ -294,40 +294,40 @@ pub const SemanticAnalysis = struct {
         }
     }
 
-    pub fn resolveStatement(self: *SemanticAnalysis, stmnt: Statement, varMap: *VariableMap) anyerror!Statement {
+    pub fn resolveStatement(self: *SemanticAnalysis, stmnt: Statement, IdentifierMap: *IdentifierMap) anyerror!Statement {
         return switch (stmnt) {
             .Return => |retExpr| {
-                return Statement{ .Return = .{ .returnValue = try self.resolveExpr(retExpr.returnValue, varMap) } };
+                return Statement{ .Return = .{ .returnValue = try self.resolveExpr(retExpr.returnValue, IdentifierMap) } };
             },
             .Expression => |expr| {
-                return Statement{ .Expression = try self.resolveExpr(expr, varMap) };
+                return Statement{ .Expression = try self.resolveExpr(expr, IdentifierMap) };
             },
             .If => |ifStmnt| {
-                try self.resolveExprId(ifStmnt.cond, varMap);
-                try self.resolveStatementId(ifStmnt.thenStatement, varMap);
+                try self.resolveExprId(ifStmnt.cond, IdentifierMap);
+                try self.resolveStatementId(ifStmnt.thenStatement, IdentifierMap);
                 if (ifStmnt.elseStatement) |elseStatementId| {
-                    try self.resolveStatementId(elseStatementId, varMap);
+                    try self.resolveStatementId(elseStatementId, IdentifierMap);
                 }
                 return Statement{ .If = .{ .cond = ifStmnt.cond, .thenStatement = ifStmnt.thenStatement, .elseStatement = ifStmnt.elseStatement } };
             },
             // Loops
             .While => |whileStmnt| {
-                try self.resolveExprId(whileStmnt.condition, varMap);
-                try self.resolveStatementId(whileStmnt.body, varMap);
+                try self.resolveExprId(whileStmnt.condition, IdentifierMap);
+                try self.resolveStatementId(whileStmnt.body, IdentifierMap);
                 return .{ .While = .{ .labelIdentifier = whileStmnt.labelIdentifier, .condition = whileStmnt.condition, .body = whileStmnt.body } };
             },
             .DoWhile => |doWhile| {
-                try self.resolveExprId(doWhile.condition, varMap);
-                try self.resolveStatementId(doWhile.body, varMap);
+                try self.resolveExprId(doWhile.condition, IdentifierMap);
+                try self.resolveStatementId(doWhile.body, IdentifierMap);
                 return .{ .DoWhile = .{ .labelIdentifier = doWhile.labelIdentifier, .condition = doWhile.condition, .body = doWhile.body } };
             },
             .For => |forStmnt| {
-                var newVarMap = try varMap.clone(false);
-                defer newVarMap.deinit() catch unreachable;
-                const initStmnt = try self.resolveForInit(forStmnt.init, &newVarMap);
-                try self.resolveOptionalExpr(forStmnt.condition, &newVarMap);
-                try self.resolveOptionalExpr(forStmnt.exp, &newVarMap);
-                try self.resolveStatementId(forStmnt.body, &newVarMap);
+                var newIdentifierMap = try IdentifierMap.clone(false);
+                defer newIdentifierMap.deinit() catch unreachable;
+                const initStmnt = try self.resolveForInit(forStmnt.init, &newIdentifierMap);
+                try self.resolveOptionalExpr(forStmnt.condition, &newIdentifierMap);
+                try self.resolveOptionalExpr(forStmnt.exp, &newIdentifierMap);
+                try self.resolveStatementId(forStmnt.body, &newIdentifierMap);
                 return .{ .For = .{ .labelIdentifier = forStmnt.labelIdentifier, .init = initStmnt, .condition = forStmnt.condition, .exp = forStmnt.exp, .body = forStmnt.body } };
             },
             .Break => {
@@ -339,15 +339,15 @@ pub const SemanticAnalysis = struct {
             // End of loop
             .Null => return Statement.Null,
             .Compound => |compound| {
-                var newVarMap = try varMap.clone(false);
-                defer newVarMap.deinit() catch unreachable;
-                try self.resolveBlockId(compound.block, &newVarMap);
+                var newIdentifierMap = try IdentifierMap.clone(false);
+                defer newIdentifierMap.deinit() catch unreachable;
+                try self.resolveBlockId(compound.block, &newIdentifierMap);
                 return .{ .Compound = .{ .block = compound.block } };
             },
         };
     }
 
-    pub fn resolveFunctionDeclaration(self* SemanticAnalysis, decl: FunctionDeclaration, identifierMap: *VariableMap) anyerror!FunctionDeclaration {
+    pub fn resolveFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, identifierMap: *IdentifierMap) anyerror!FunctionDeclaration {
         if (identifierMap.getVar(decl.identifier) != null) {
             const prevEntry = identifierMap.getVar(decl.identifier) orelse return error.NoEntryFuncDeclaration;
             if (prevEntry.fromCurrentScope and !prevEntry.hasLinkage) {
@@ -362,7 +362,8 @@ pub const SemanticAnalysis = struct {
         });
 
         // Copy map and resolve params
-        const innerMap = try varMap.clone(false);
+        const innerMap = try IdentifierMap.clone(false);
+        defer innerMap.deinit() catch unreachable;
         const newParams = try self.resolveParams(decl.params, &innerMap);
 
         // resolveBlock bodies
@@ -383,7 +384,7 @@ pub const SemanticAnalysis = struct {
         }
     }
 
-    pub fn resolveLocalFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, identifierMap: *VariableMap) anyerror!FunctionDeclaration {
+    pub fn resolveLocalFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, identifierMap: *IdentifierMap) anyerror!FunctionDeclaration {
         // . To process a local function declaration, first
         /// check if it has a body. If it does, throw an error; otherwise, call resolve
         // _function_declaration, which we defined in Listing 9-19.
@@ -395,86 +396,106 @@ pub const SemanticAnalysis = struct {
         return try self.resolveFunctionDeclaration(decl, identifierMap);
     }
 
-    pub fn resolveParams(self: *SemanticAnalysis, params: []FunctionParam, identifierMap: *VariableMap) []FunctionParam {
-        // 1. no duplicates
-        // 2. generate unique name for it
-        // 3. 
+    pub fn resolveParams(
+        self: *SemanticAnalysis,
+        params: []FunctionParam,
+        identifierMap: *VariableMap,
+    ) ![]FunctionParam {
+        var out: std.ArrayList(FunctionParam) = .empty;
+
         for (params) |param| {
             if (param.variableType == .Void) continue;
-            if (varMap.getVar(param.identifier)) |entry| {
-                if (entry.fromCurrentBlock) {
+
+            if (identifierMap.getVar(param.identifier)) |entry| {
+                if (entry.fromCurrentScope and !entry.hasLinkage) {
                     return error.DuplicateVariableDeclaration;
                 }
-            } else {
-                const uniqueName = try self.globalTempVarRegistry.getTempVarNameWithPrefix(self.allocator, param.identifier);
-                try identifierMap.appendVar(param.identifier, .{ .name = uniqueName, .fromCurrentScope = true });
             }
+
+            const uniqueName = try self.globalTempVarRegistry.getTempVarNameWithPrefix(
+                self.allocator,
+                param.identifier,
+            );
+
+            try identifierMap.appendVar(param.identifier, .{
+                .name = uniqueName,
+                .newName = uniqueName,
+                .fromCurrentScope = true,
+                .hasLinkage = false,
+            });
+
+            try out.append(self.allocator, .{
+                .variableType = param.variableType,
+                .identifier = uniqueName,
+            });
         }
+
+        return try out.toOwnedSlice(self.allocator);
     }
 
-    pub fn resolveForInit(self: *SemanticAnalysis, initStmnt: ForInit, varMap: *VariableMap) anyerror!ForInit {
+    pub fn resolveForInit(self: *SemanticAnalysis, initStmnt: ForInit, IdentifierMap: *IdentifierMap) anyerror!ForInit {
         switch (initStmnt) {
             .InitExpr => |initExpr| {
-                try self.resolveOptionalExpr(initExpr.expr, varMap);
+                try self.resolveOptionalExpr(initExpr.expr, IdentifierMap);
                 return ForInit{ .InitExpr = .{ .expr = initExpr.expr } };
             },
             .Declaration => |initDeclr| {
-                const declr = try self.resolveDeclaration(initDeclr.decl, varMap);
+                const declr = try self.resolveDeclaration(initDeclr.decl, IdentifierMap);
                 return ForInit{ .Declaration = .{ .decl = declr } };
             },
         }
     }
 
-    pub fn resolveOptionalExpr(self: *SemanticAnalysis, exprId: ?ExprId, varMap: *VariableMap) !void {
+    pub fn resolveOptionalExpr(self: *SemanticAnalysis, exprId: ?ExprId, IdentifierMap: *IdentifierMap) !void {
         if (exprId) |id| {
-            try self.resolveExprId(id, varMap);
+            try self.resolveExprId(id, IdentifierMap);
         }
     }
 
-    pub fn resolveBlockId(self: *SemanticAnalysis, blockId: BlockId, varMap: *VariableMap) !void {
+    pub fn resolveBlockId(self: *SemanticAnalysis, blockId: BlockId, IdentifierMap: *IdentifierMap) !void {
         const block = self.ast.getBlock(blockId) orelse return error.SemAnalysisMissingBlock;
-        const resolved = try self.resolveBlock(block, varMap);
+        const resolved = try self.resolveBlock(block, IdentifierMap);
         try self.transformedAst.blockStorage.put(blockId, resolved);
     }
 
-    pub fn resolveBlock(self: *SemanticAnalysis, block: Block, varMap: *VariableMap) anyerror!Block {
+    pub fn resolveBlock(self: *SemanticAnalysis, block: Block, IdentifierMap: *IdentifierMap) anyerror!Block {
         var items: std.ArrayList(BlockItem) = .empty;
         for (block.items) |blockItem| {
-            try items.append(self.allocator, try self.resolveBlockItem(blockItem, varMap));
+            try items.append(self.allocator, try self.resolveBlockItem(blockItem, IdentifierMap));
         }
         return Block{ .items = try items.toOwnedSlice(self.allocator) };
     }
 
     // FIXME: maybe just return wrapper
-    pub fn resolveStatementId(self: *SemanticAnalysis, statementId: StatementId, varMap: *VariableMap) !void {
+    pub fn resolveStatementId(self: *SemanticAnalysis, statementId: StatementId, IdentifierMap: *IdentifierMap) !void {
         const stmnt = self.ast.getStmnt(statementId) orelse return error.SemAnalysisMissingStmnt;
-        const resolved = try self.resolveStatement(stmnt, varMap);
+        const resolved = try self.resolveStatement(stmnt, IdentifierMap);
         try self.transformedAst.stmntStorage.put(statementId, resolved);
     }
 
-    pub fn resolveExprId(self: *SemanticAnalysis, exprId: ExprId, varMap: *VariableMap) !void {
+    pub fn resolveExprId(self: *SemanticAnalysis, exprId: ExprId, IdentifierMap: *IdentifierMap) !void {
         const expr = self.ast.getExpr(exprId) orelse return error.SemAnalysisMissingExpr;
-        const resolved = try self.resolveExpr(expr, varMap);
+        const resolved = try self.resolveExpr(expr, IdentifierMap);
         try self.transformedAst.exprStorage.put(exprId, resolved);
     }
 
-    pub fn retrieveExprAndResolve(self: *SemanticAnalysis, exprId: ExprId, varMap: *VariableMap) anyerror!Expr {
+    pub fn retrieveExprAndResolve(self: *SemanticAnalysis, exprId: ExprId, IdentifierMap: *IdentifierMap) anyerror!Expr {
         const expr = self.ast.getExpr(exprId) orelse return error.SemAnalysisMissingExpr;
-        const resolved = try self.resolveExpr(expr, varMap);
+        const resolved = try self.resolveExpr(expr, IdentifierMap);
         return resolved;
     }
 
-    pub fn resolveExpr(self: *SemanticAnalysis, expr: Expr, varMap: *VariableMap) anyerror!Expr {
+    pub fn resolveExpr(self: *SemanticAnalysis, expr: Expr, IdentifierMap: *IdentifierMap) anyerror!Expr {
         return switch (expr) {
             .Assignment => |assignment| {
-                const left = try self.retrieveExprAndResolve(assignment.leftExpr, varMap);
+                const left = try self.retrieveExprAndResolve(assignment.leftExpr, IdentifierMap);
                 switch (left) {
                     .Var => {},
                     else => return error.InvalidLvalue,
                 }
 
-                try self.resolveExprId(assignment.leftExpr, varMap);
-                try self.resolveExprId(assignment.rightExpr, varMap);
+                try self.resolveExprId(assignment.leftExpr, IdentifierMap);
+                try self.resolveExprId(assignment.rightExpr, IdentifierMap);
 
                 return Expr{
                     .Assignment = .{
@@ -484,31 +505,31 @@ pub const SemanticAnalysis = struct {
                 };
             },
             .Var => |varExpr| {
-                const entry = varMap.getVar(varExpr.identifier) orelse return error.UndeclaredVariable;
+                const entry = IdentifierMap.getVar(varExpr.identifier) orelse return error.UndeclaredVariable;
                 return .{ .Var = .{ .identifier = entry.name } };
             },
             .BinaryOp => |bin| {
-                try self.resolveExprId(bin.left, varMap);
-                try self.resolveExprId(bin.right, varMap);
+                try self.resolveExprId(bin.left, IdentifierMap);
+                try self.resolveExprId(bin.right, IdentifierMap);
                 return expr;
             },
             .UnaryOp => |un| {
-                try self.resolveExprId(un.expr, varMap);
+                try self.resolveExprId(un.expr, IdentifierMap);
                 return expr;
             },
             .Conditional => |condtnl| {
-                try self.resolveExprId(condtnl.condition, varMap);
-                try self.resolveExprId(condtnl.leftExpr, varMap);
-                try self.resolveExprId(condtnl.rightExpr, varMap);
+                try self.resolveExprId(condtnl.condition, IdentifierMap);
+                try self.resolveExprId(condtnl.leftExpr, IdentifierMap);
+                try self.resolveExprId(condtnl.rightExpr, IdentifierMap);
                 return expr;
             },
             .FunctionCall => |funcCall| {
-                if (varMap.getVar(funcCall.identifier) != null) {
-                    const newFunName = varMap.getVar(funcCall.identifier).newName orelse return error.NoNewNameForFunctionCall;
+                if (IdentifierMap.getVar(funcCall.identifier) != null) {
+                    const newFunName = IdentifierMap.getVar(funcCall.identifier).newName orelse return error.NoNewNameForFunctionCall;
 
                     if (funcCall.args) |args| {
                         for (args) |argExpId| {
-                            try self.resolveExprId(argExpId);
+                            try self.resolveExprId(argExpId, identifierMap);
                         }
                     }
 
