@@ -94,18 +94,29 @@ pub const Parser = struct {
         // Parse declaration if ; so no body
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         if (tokn.tokenType == TokenType.SEMICOLON) {
-            return FunctionDeclaration{ .identifier = identifier, .params = params };
+            self.advance();
+            return FunctionDeclaration{ .identifier = identifier.word, .params = params };
         }
         // Parse funciton body if no ;
         const body = try self.parseFunctionBody();
 
-        return FunctionDeclaration{ .identifier = identifier, .params = params, .body = body };
+        return FunctionDeclaration{ .identifier = identifier.word, .params = params, .body = body };
+    }
+
+    pub fn parseFunctionFromMiddle(self: *Parser, identifier: []const u8) !FunctionDeclaration {
+        try self.expectAndAdvance(TokenType.OPEN_PARENTH);
+        const params = try self.parseFunctionParams();
+        try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
+
+        self.expectAndAdvance(TokenType.SEMICOLON);
+        return FunctionDeclaration{ .identifier = identifier, .params = params };
     }
 
     pub fn parseFunctionBody(self: *Parser) !Block {
         try self.expectAndAdvance(TokenType.OPEN_BRACE);
 
         var items: std.ArrayList(BlockItem) = .empty;
+        defer items.deinit(self.allocator);
         while (true) {
             const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
             if (tok.tokenType == TokenType.CLOSE_BRACE) break;
@@ -122,6 +133,7 @@ pub const Parser = struct {
         var tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
 
         var items: std.ArrayList(FunctionParam) = .empty;
+        defer items.deinit(self.allocator);
 
         // Void keyw only
         if (tok.tokenType == TokenType.VOID_KEYW) {
@@ -133,6 +145,7 @@ pub const Parser = struct {
         // Params
         while (tok.tokenType != TokenType.CLOSE_PARENTH) {
             try self.expectAndAdvance(TokenType.INT_KEYW);
+            try self.expect(TokenType.IDENTIFIER);
             const identifier = self.takeToken();
             try items.append(self.allocator, .{ .VariableType = .Int, .identifier = identifier.word });
 
@@ -207,12 +220,12 @@ pub const Parser = struct {
         }
 
         // FIXME?
-        // if (next.tokenType == TokenType.OPEN_PARENTH) {
-        //     const funDecl = try self.parseFunction();
-        //     return .{
-        //         .FuncDecl = funDecl,
-        //     };
-        // }
+        if (next.tokenType == TokenType.OPEN_PARENTH) {
+            const funDecl = try self.parseFunctionFromMiddle(name.word);
+            return .{
+                .FuncDecl = funDecl,
+            };
+        }
 
         try self.expectAndAdvance(TokenType.EQUALS);
 
@@ -233,6 +246,7 @@ pub const Parser = struct {
         if (tokn.tokenType == .OPEN_BRACE) {
             try self.expectAndAdvance(TokenType.OPEN_BRACE);
             var items: std.ArrayList(BlockItem) = .empty;
+            defer items.deinit(self.allocator);
 
             while (true) {
                 const tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
