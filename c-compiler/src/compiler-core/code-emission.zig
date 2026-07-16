@@ -92,7 +92,7 @@ pub const CodeEmission = struct {
         var buf: [64]u8 = undefined;
 
         const operandString = switch (instr.operand) {
-            .Register => |register| register.toStr(8),
+            .Register => |register| register.toStr(64),
             else => try instr.operand.toStr(&buf),
         };
 
