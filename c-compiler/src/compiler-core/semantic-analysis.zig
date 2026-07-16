@@ -141,7 +141,7 @@ pub const SemanticAnalysis = struct {
     }
 
     pub fn resolve(self: *SemanticAnalysis) !void {
-        for (self.ast.funs) |function| {
+        for (self.ast.funs.items) |function| {
             const resolved =
                 try self.resolveFunctionDeclaration(
                     function,
@@ -153,7 +153,7 @@ pub const SemanticAnalysis = struct {
     }
 
     pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
-        for (self.transformedAst.funs) |*function| {
+        for (self.transformedAst.funs.items) |*function| {
             if (function.body) |*body| {
                 for (body.items) |*item| {
                     switch (item.*) {
@@ -304,7 +304,7 @@ pub const SemanticAnalysis = struct {
         switch (decl) {
             .VarDecl => |declaration| {
                 if (identifierMap.getVar(declaration.identifier)) |entry| {
-                    if (entry.fromCurrentBlock) {
+                    if (entry.fromCurrentScope) {
                         return error.DuplicateVariableDeclaration;
                     }
                 }
@@ -476,8 +476,8 @@ pub const SemanticAnalysis = struct {
                 return ForInit{ .InitExpr = .{ .expr = initExpr.expr } };
             },
             .Declaration => |initDeclr| {
-                const declr = try self.resolveDeclaration(initDeclr.decl, identifierMap);
-                return ForInit{ .Declaration = .{ .decl = declr } };
+                const declr = try self.resolveDeclaration(.{ .VarDecl = initDeclr.decl }, identifierMap);
+                return ForInit{ .Declaration = .{ .decl = declr.VarDecl } }; // ADD aditional err check?
             },
         }
     }
@@ -583,7 +583,7 @@ pub const SemanticAnalysis = struct {
 
     // Type check
     pub fn typeCheck(self: *SemanticAnalysis) !void {
-        for (self.transformedAst.funs) |function| {
+        for (self.transformedAst.funs.items) |function| {
             try self.typeCheckFunctionDeclaration(
                 function,
                 &self.symTable,
@@ -611,7 +611,7 @@ pub const SemanticAnalysis = struct {
         }
     }
 
-    pub fn typeCheckFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, symbols: *SymbolTable) !void {
+    pub fn typeCheckFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, symbols: *SymbolTable) anyerror!void {
         const hasBody = decl.body != null;
         var alreadyDefined = false;
 
@@ -658,7 +658,7 @@ pub const SemanticAnalysis = struct {
         self: *SemanticAnalysis,
         block: Block,
         symbols: *SymbolTable,
-    ) !void {
+    ) anyerror!void {
         for (block.items) |item| {
             switch (item) {
                 .declaration => |decl| try self.typeCheckDeclaration(decl, symbols),
@@ -671,7 +671,7 @@ pub const SemanticAnalysis = struct {
         self: *SemanticAnalysis,
         statement: Statement,
         symbols: *SymbolTable,
-    ) !void {
+    ) anyerror!void {
         switch (statement) {
             .Return => |ret| {
                 try self.typeCheckExpr(
@@ -737,7 +737,7 @@ pub const SemanticAnalysis = struct {
 
                     .Declaration => |declaration| {
                         try self.typeCheckDeclaration(
-                            declaration.decl,
+                            .{ .VarDecl = declaration.decl },
                             symbols,
                         );
                     },
@@ -775,7 +775,7 @@ pub const SemanticAnalysis = struct {
         }
     }
 
-    pub fn typeCheckStatementId(self: *SemanticAnalysis, statementId: StatementId, symbols: *SymbolTable) !void {
+    pub fn typeCheckStatementId(self: *SemanticAnalysis, statementId: StatementId, symbols: *SymbolTable) anyerror!void {
         const stmnt = self.transformedAst.getStmnt(statementId) orelse return error.SemAnalysisMissingStatemnt;
         try self.typeCheckStatement(stmnt, symbols);
     }
@@ -784,7 +784,7 @@ pub const SemanticAnalysis = struct {
         self: *SemanticAnalysis,
         exprId: ExprId,
         symbols: *SymbolTable,
-    ) !void {
+    ) anyerror!void {
         const expr = self.transformedAst.getExpr(exprId) orelse return error.SemAnalysisMissingExpr;
         try self.typeCheckExpr(expr, symbols);
     }

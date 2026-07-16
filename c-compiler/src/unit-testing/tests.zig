@@ -29,7 +29,8 @@ test {
     // _ = @import("./parser-test-7.zig");
     // _ = @import("./tacky-test-7.zig");
     // _ = @import("./asm-gen-test-7.zig");
-    _ = @import("./code-emission-test-7.zig");
+    // _ = @import("./code-emission-test-7.zig");
+    _ = @import("./sem-analysis-test-7.zig");
 }
 
 test "test test" {
