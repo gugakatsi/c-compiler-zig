@@ -46,7 +46,7 @@ test "parse function declaration with void parameters" {
     // The current parser represents void as one synthetic parameter.
     try testing.expectEqual(@as(usize, 1), function.params.len);
     try testing.expectEqualStrings("", function.params[0].identifier);
-    try testing.expect(function.params[0].VariableType == .Void);
+    try testing.expect(function.params[0].variableType == .Void);
 
     // The declaration semicolon must have been consumed.
     try testing.expect(parser.peekCurrentToken() == null);
@@ -79,10 +79,10 @@ test "parse function declaration with integer parameters" {
 
     try testing.expectEqual(@as(usize, 2), function.params.len);
 
-    try testing.expect(function.params[0].VariableType == .Int);
+    try testing.expect(function.params[0].variableType == .Int);
     try testing.expectEqualStrings("left", function.params[0].identifier);
 
-    try testing.expect(function.params[1].VariableType == .Int);
+    try testing.expect(function.params[1].variableType == .Int);
     try testing.expectEqualStrings("right", function.params[1].identifier);
 
     try testing.expect(parser.peekCurrentToken() == null);
@@ -225,6 +225,7 @@ test "parse function call with multiple arguments" {
     defer parser.deinit();
 
     const call = try parser.parseFunctionCall();
+
     defer if (call.args) |args| {
         testing.allocator.free(args);
     };
@@ -236,42 +237,67 @@ test "parse function call with multiple arguments" {
 
     try testing.expectEqual(@as(usize, 3), args.len);
 
-    switch (args[0]) {
-        .Int => |value| try testing.expectEqual(
-            @as(i64, 1),
-            value,
-        ),
+    // Function arguments are ExprId values, so retrieve their
+    // expressions from the AST before inspecting their variants.
+    const firstArg = parser.ast.getExpr(args[0]) orelse
+        return error.MissingFirstArgumentExpression;
+
+    const secondArg = parser.ast.getExpr(args[1]) orelse
+        return error.MissingSecondArgumentExpression;
+
+    const thirdArg = parser.ast.getExpr(args[2]) orelse
+        return error.MissingThirdArgumentExpression;
+
+    switch (firstArg) {
+        .Int => |value| {
+            try testing.expectEqual(
+                @as(i64, 1),
+                value,
+            );
+        },
         else => return error.ExpectedFirstIntegerArgument,
     }
 
-    switch (args[1]) {
-        .Var => |variable| try testing.expectEqualStrings(
-            "x",
-            variable.identifier,
-        ),
+    switch (secondArg) {
+        .Var => |variable| {
+            try testing.expectEqualStrings(
+                "x",
+                variable.identifier,
+            );
+        },
         else => return error.ExpectedVariableArgument,
     }
 
-    switch (args[2]) {
+    switch (thirdArg) {
         .BinaryOp => |binary| {
-            try testing.expect(binary.operator == .Add);
+            try testing.expectEqual(
+                BinaryOperator.Add,
+                binary.operator,
+            );
 
-            const left = parser.ast.getExpr(binary.left).?;
-            const right = parser.ast.getExpr(binary.right).?;
+            const left = parser.ast.getExpr(binary.left) orelse
+                return error.MissingBinaryLeftOperand;
+
+            const right = parser.ast.getExpr(binary.right) orelse
+                return error.MissingBinaryRightOperand;
 
             switch (left) {
-                .Int => |value| try testing.expectEqual(
-                    @as(i64, 2),
-                    value,
-                ),
+                .Int => |value| {
+                    try testing.expectEqual(
+                        @as(i64, 2),
+                        value,
+                    );
+                },
                 else => return error.ExpectedIntegerLeftOperand,
             }
 
             switch (right) {
-                .Int => |value| try testing.expectEqual(
-                    @as(i64, 3),
-                    value,
-                ),
+                .Int => |value| {
+                    try testing.expectEqual(
+                        @as(i64, 3),
+                        value,
+                    );
+                },
                 else => return error.ExpectedIntegerRightOperand,
             }
         },
@@ -308,18 +334,30 @@ test "parse function call as expression factor" {
             const args = call.args orelse
                 return error.ExpectedFunctionArguments;
 
-            try testing.expectEqual(@as(usize, 1), args.len);
+            try testing.expectEqual(
+                @as(usize, 1),
+                args.len,
+            );
 
-            switch (args[0]) {
-                .Int => |value| try testing.expectEqual(
-                    @as(i64, 4),
-                    value,
-                ),
+            // args[0] is an ExprId, so retrieve the expression
+            // from the parser's AST storage.
+            const argument = parser.ast.getExpr(args[0]) orelse
+                return error.MissingArgumentExpression;
+
+            switch (argument) {
+                .Int => |value| {
+                    try testing.expectEqual(
+                        @as(i64, 4),
+                        value,
+                    );
+                },
                 else => return error.ExpectedIntegerArgument,
             }
         },
         else => return error.ExpectedFunctionCall,
     }
+
+    try testing.expect(parser.peekCurrentToken() == null);
 }
 
 test "function call has factor precedence" {
@@ -342,15 +380,24 @@ test "function call has factor precedence" {
 
     switch (expression) {
         .BinaryOp => |binary| {
-            try testing.expect(
-                binary.operator == BinaryOperator.Multiply,
+            try testing.expectEqual(
+                BinaryOperator.Multiply,
+                binary.operator,
             );
 
-            const left = parser.ast.getExpr(binary.left).?;
-            const right = parser.ast.getExpr(binary.right).?;
+            const left = parser.ast.getExpr(binary.left) orelse
+                return error.MissingLeftExpression;
+
+            const right = parser.ast.getExpr(binary.right) orelse
+                return error.MissingRightExpression;
 
             switch (left) {
                 .FunctionCall => |call| {
+                    // parseFunctionArgs() allocated this ExprId slice.
+                    defer if (call.args) |args| {
+                        testing.allocator.free(args);
+                    };
+
                     try testing.expectEqualStrings(
                         "add",
                         call.identifier,
@@ -363,15 +410,45 @@ test "function call has factor precedence" {
                         @as(usize, 2),
                         args.len,
                     );
+
+                    const firstArg =
+                        parser.ast.getExpr(args[0]) orelse
+                        return error.MissingFirstArgument;
+
+                    const secondArg =
+                        parser.ast.getExpr(args[1]) orelse
+                        return error.MissingSecondArgument;
+
+                    switch (firstArg) {
+                        .Int => |value| {
+                            try testing.expectEqual(
+                                @as(i64, 1),
+                                value,
+                            );
+                        },
+                        else => return error.ExpectedFirstInteger,
+                    }
+
+                    switch (secondArg) {
+                        .Int => |value| {
+                            try testing.expectEqual(
+                                @as(i64, 2),
+                                value,
+                            );
+                        },
+                        else => return error.ExpectedSecondInteger,
+                    }
                 },
                 else => return error.ExpectedFunctionCall,
             }
 
             switch (right) {
-                .Int => |value| try testing.expectEqual(
-                    @as(i64, 3),
-                    value,
-                ),
+                .Int => |value| {
+                    try testing.expectEqual(
+                        @as(i64, 3),
+                        value,
+                    );
+                },
                 else => return error.ExpectedIntegerRightOperand,
             }
         },

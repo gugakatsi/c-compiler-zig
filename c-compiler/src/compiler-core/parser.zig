@@ -106,9 +106,10 @@ pub const Parser = struct {
     pub fn parseFunctionFromMiddle(self: *Parser, identifier: []const u8) !FunctionDeclaration {
         try self.expectAndAdvance(TokenType.OPEN_PARENTH);
         const params = try self.parseFunctionParams();
+        errdefer self.allocator.free(params);
         try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
 
-        self.expectAndAdvance(TokenType.SEMICOLON);
+        try self.expectAndAdvance(TokenType.SEMICOLON);
         return FunctionDeclaration{ .identifier = identifier, .params = params };
     }
 
@@ -138,7 +139,7 @@ pub const Parser = struct {
         // Void keyw only
         if (tok.tokenType == TokenType.VOID_KEYW) {
             self.advance();
-            try items.append(self.allocator, .{ .VariableType = .Void, .identifier = "" });
+            try items.append(self.allocator, .{ .variableType = .Void, .identifier = "" });
             return items.toOwnedSlice(self.allocator);
         }
 
@@ -147,7 +148,7 @@ pub const Parser = struct {
             try self.expectAndAdvance(TokenType.INT_KEYW);
             try self.expect(TokenType.IDENTIFIER);
             const identifier = self.takeToken();
-            try items.append(self.allocator, .{ .VariableType = .Int, .identifier = identifier.word });
+            try items.append(self.allocator, .{ .variableType = .Int, .identifier = identifier.word });
 
             tok = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
             if (tok.tokenType != TokenType.CLOSE_PARENTH) {
@@ -168,16 +169,20 @@ pub const Parser = struct {
         return .{ .identifier = identifier.word, .args = args };
     }
 
-    pub fn parseFunctionArgs(self: *Parser) !?[]Expr {
+    pub fn parseFunctionArgs(self: *Parser) !?[]ExprId {
         var tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         if (tokn.tokenType == TokenType.CLOSE_PARENTH) {
             return null;
         }
 
-        var items: std.ArrayList(Expr) = .empty;
+        var items: std.ArrayList(ExprId) = .empty;
+        defer items.deinit(self.allocator);
         while (tokn.tokenType != TokenType.CLOSE_PARENTH) {
             const expr = try self.parseExpression(0);
-            try items.append(self.allocator, expr);
+            const exprId = self.uuid.getUid();
+
+            try self.ast.appendExpr(exprId, expr);
+            try items.append(self.allocator, exprId);
 
             tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
             if (tokn.tokenType != TokenType.CLOSE_PARENTH) {
@@ -185,7 +190,7 @@ pub const Parser = struct {
             }
         }
 
-        return items.toOwnedSlice(self.allocator);
+        return try items.toOwnedSlice(self.allocator);
     }
 
     pub fn parseBlockItem(self: *Parser) !BlockItem {
@@ -419,8 +424,12 @@ pub const Parser = struct {
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         if (std.mem.eql(u8, tokn.word, "int")) {
             const declarationExpr = try self.parseDeclaration(0);
+            const varDecl = switch (declarationExpr) {
+                .VarDecl => |decl| decl,
+                .FuncDecl => return error.FunctionDeclarationNotAllowedInForInit,
+            };
             return ForInit{ .Declaration = .{
-                .decl = declarationExpr,
+                .decl = varDecl,
             } };
         } else if (tokn.tokenType == TokenType.SEMICOLON) {
             return ForInit{ .InitExpr = .{} };

@@ -248,6 +248,69 @@ test "parse while with compound body" {
     }
 }
 
+// test "parse function with mixed loops" {
+//     const tokens = [_]Token{
+//         tok(.INT_KEYW, "int"),
+//         tok(.IDENTIFIER, "main"),
+//         tok(.OPEN_PARENTH, "("),
+//         tok(.VOID_KEYW, "void"),
+//         tok(.CLOSE_PARENTH, ")"),
+//         tok(.OPEN_BRACE, "{"),
+
+//         tok(.WHILE_KEYW, "while"),
+//         tok(.OPEN_PARENTH, "("),
+//         tok(.CONSTANT, "0"),
+//         tok(.CLOSE_PARENTH, ")"),
+//         tok(.BREAK_KEYW, "break"),
+//         tok(.SEMICOLON, ";"),
+
+//         tok(.FOR_KEYW, "for"),
+//         tok(.OPEN_PARENTH, "("),
+//         tok(.SEMICOLON, ";"),
+//         tok(.SEMICOLON, ";"),
+//         tok(.CLOSE_PARENTH, ")"),
+//         tok(.CONTINUE_KEYW, "continue"),
+//         tok(.SEMICOLON, ";"),
+
+//         tok(.RETURN_KEYW, "return"),
+//         tok(.CONSTANT, "0"),
+//         tok(.SEMICOLON, ";"),
+
+//         tok(.CLOSE_BRACE, "}"),
+//     };
+
+//     var parser = Parser.init(std.testing.allocator, &tokens);
+//     defer parser.deinit();
+
+//     try parser.parse();
+
+//     // try std.testing.expectEqual(@as(usize, 3), parser.ast.rootFun.body.items.len);
+
+//     // switch (parser.ast.rootFun.body.items[0]) {
+//     //     .statement => |s| switch (s) {
+//     //         .While => {},
+//     //         else => return error.ExpectedWhile,
+//     //     },
+//     //     else => return error.ExpectedStatement,
+//     // }
+
+//     // switch (parser.ast.rootFun.body.items[1]) {
+//     //     .statement => |s| switch (s) {
+//     //         .For => {},
+//     //         else => return error.ExpectedFor,
+//     //     },
+//     //     else => return error.ExpectedStatement,
+//     // }
+
+//     // switch (parser.ast.rootFun.body.items[2]) {
+//     //     .statement => |s| switch (s) {
+//     //         .Return => {},
+//     //         else => return error.ExpectedReturn,
+//     //     },
+//     //     else => return error.ExpectedStatement,
+//     // }
+// }
+
 test "parse function with mixed loops" {
     const tokens = [_]Token{
         tok(.INT_KEYW, "int"),
@@ -279,34 +342,131 @@ test "parse function with mixed loops" {
         tok(.CLOSE_BRACE, "}"),
     };
 
-    var parser = Parser.init(std.testing.allocator, &tokens);
+    var parser = Parser.init(testing.allocator, &tokens);
     defer parser.deinit();
 
     try parser.parse();
 
-    try std.testing.expectEqual(@as(usize, 3), parser.ast.rootFun.body.items.len);
+    try testing.expectEqual(
+        @as(usize, 1),
+        parser.ast.funs.items.len,
+    );
 
-    switch (parser.ast.rootFun.body.items[0]) {
-        .statement => |s| switch (s) {
-            .While => {},
-            else => return error.ExpectedWhile,
+    const function = parser.ast.funs.items[0];
+
+    try testing.expectEqualStrings(
+        "main",
+        function.identifier,
+    );
+
+    const body = function.body orelse
+        return error.ExpectedFunctionBody;
+
+    try testing.expectEqual(
+        @as(usize, 3),
+        body.items.len,
+    );
+
+    switch (body.items[0]) {
+        .statement => |statement| {
+            switch (statement) {
+                .While => |whileStatement| {
+                    const condition =
+                        parser.ast.getExpr(
+                            whileStatement.condition,
+                        ) orelse
+                        return error.MissingWhileCondition;
+
+                    switch (condition) {
+                        .Int => |value| {
+                            try testing.expectEqual(
+                                @as(i64, 0),
+                                value,
+                            );
+                        },
+                        else => {
+                            return error.ExpectedIntegerCondition;
+                        },
+                    }
+
+                    const whileBody =
+                        parser.ast.getStmnt(
+                            whileStatement.body,
+                        ) orelse
+                        return error.MissingWhileBody;
+
+                    switch (whileBody) {
+                        .Break => {},
+                        else => return error.ExpectedBreakBody,
+                    }
+                },
+                else => return error.ExpectedWhile,
+            }
         },
         else => return error.ExpectedStatement,
     }
 
-    switch (parser.ast.rootFun.body.items[1]) {
-        .statement => |s| switch (s) {
-            .For => {},
-            else => return error.ExpectedFor,
+    switch (body.items[1]) {
+        .statement => |statement| {
+            switch (statement) {
+                .For => |forStatement| {
+                    switch (forStatement.init) {
+                        .InitExpr => |init| {
+                            try testing.expect(
+                                init.expr == null,
+                            );
+                        },
+                        else => return error.ExpectedEmptyForInit,
+                    }
+
+                    try testing.expect(
+                        forStatement.condition == null,
+                    );
+
+                    try testing.expect(
+                        forStatement.exp == null,
+                    );
+
+                    const forBody =
+                        parser.ast.getStmnt(
+                            forStatement.body,
+                        ) orelse
+                        return error.MissingForBody;
+
+                    switch (forBody) {
+                        .Continue => {},
+                        else => {
+                            return error.ExpectedContinueBody;
+                        },
+                    }
+                },
+                else => return error.ExpectedFor,
+            }
         },
         else => return error.ExpectedStatement,
     }
 
-    switch (parser.ast.rootFun.body.items[2]) {
-        .statement => |s| switch (s) {
-            .Return => {},
-            else => return error.ExpectedReturn,
+    switch (body.items[2]) {
+        .statement => |statement| {
+            switch (statement) {
+                .Return => |returnStatement| {
+                    switch (returnStatement.returnValue) {
+                        .Int => |value| {
+                            try testing.expectEqual(
+                                @as(i64, 0),
+                                value,
+                            );
+                        },
+                        else => {
+                            return error.ExpectedIntegerReturnValue;
+                        },
+                    }
+                },
+                else => return error.ExpectedReturn,
+            }
         },
         else => return error.ExpectedStatement,
     }
+
+    try testing.expect(parser.peekCurrentToken() == null);
 }

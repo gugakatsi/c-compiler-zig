@@ -29,6 +29,13 @@ pub const Tree = struct {
     }
 
     pub fn deinit(self: *Tree) void {
+        for (self.funs.items) |function| {
+            self.allocator.free(function.params);
+            if (function.body) |body| {
+                self.allocator.free(body.items);
+            }
+        }
+
         self.exprStorage.deinit();
         self.stmntStorage.deinit();
 
@@ -178,7 +185,7 @@ pub const FunctionCall = struct {
 pub const FunctionDeclaration = struct {
     identifier: []const u8,
     params: []FunctionParam,
-    body: ?Block,
+    body: ?Block = null,
 };
 
 pub const VariableType = union(enum) { Int, Void };
@@ -190,7 +197,7 @@ pub const FunctionParam = struct {
 
 pub const VariableDeclaration = struct {
     identifier: []const u8,
-    init: ?ExprId,
+    init: ?ExprId = null,
 };
 
 pub const Expr = union(enum) {
