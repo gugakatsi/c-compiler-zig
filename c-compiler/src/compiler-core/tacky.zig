@@ -153,14 +153,18 @@ pub const Tacky = struct {
     }
 
     pub fn deinit(self: *Tacky) void {
-        if (self.tackyProgramOutput) |program| {
-            self.allocator.free(program.function.body);
-        } else {
-            self.instructions.deinit(self.allocator);
-        }
-
-        // self.arena.deinit();
+        self.instructions.deinit(self.allocator);
     }
+
+    // pub fn deinit(self: *Tacky) void {
+    //     if (self.tackyProgramOutput) |program| {
+    //         self.allocator.free(program.function.body);
+    //     } else {
+    //         self.instructions.deinit(self.allocator);
+    //     }
+
+    //     // self.arena.deinit();
+    // }
 
     pub fn convertToTacky(self: *Tacky) !void {
         var functions: std.ArrayList(TackyFunction) = .empty;
