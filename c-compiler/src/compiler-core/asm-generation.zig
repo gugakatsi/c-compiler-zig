@@ -295,7 +295,7 @@ pub const AsmGeneration = struct {
     pseudoIdentifiersMap: std.StringHashMap(StackSlot),
 
     tackyProgram: *const TackyProgram,
-    programOutput: ?[]AsmFunction = null,
+    programOutput: ?AsmProgram = null,
 
     pub fn init(allocator: std.mem.Allocator, tackyProgram: *const TackyProgram) AsmGeneration {
         return .{
@@ -314,12 +314,12 @@ pub const AsmGeneration = struct {
         self.compiledPassedInstrs.deinit(self.allocator);
         self.pseudoIdentifiersMap.deinit();
 
-        if (self.programOutput) |functions| {
-            for (functions) |function| {
+        if (self.programOutput) |program| {
+            for (program.functions) |function| {
                 self.allocator.free(function.instructions);
             }
 
-            self.allocator.free(functions);
+            self.allocator.free(program.functions);
         }
     }
 
@@ -334,8 +334,7 @@ pub const AsmGeneration = struct {
             );
         }
 
-        self.programOutput =
-            try functions.toOwnedSlice(self.allocator);
+        self.programOutput = .{ .functions = try functions.toOwnedSlice(self.allocator) };
     }
 
     pub fn genFunction(
