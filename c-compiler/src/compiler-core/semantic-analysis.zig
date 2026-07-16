@@ -21,6 +21,9 @@ const Var = trees.Var;
 const Assignment = trees.Assignment;
 const Declaration = trees.Declaration;
 
+const FunctionParam = trees.FunctionParam;
+const VariableDeclaration = trees.VariableDeclaration;
+
 const VariableType = trees.VariableType;
 const ForInit = trees.ForInit;
 
@@ -38,56 +41,80 @@ pub const IdentifierMapEntry = struct { name: []const u8, newName: []const u8 = 
 
 pub const IdentifierMap = struct {
     allocator: std.mem.Allocator,
-    IdentifierMap: std.StringHashMap(IdentifierMapEntry) = undefined,
+    identifierMap: std.StringHashMap(IdentifierMapEntry) = undefined,
 
     pub fn init(allocator: std.mem.Allocator) IdentifierMap {
         return .{
             .allocator = allocator,
-            .IdentifierMap = .init(allocator),
+            .identifierMap = .init(allocator),
         };
     }
 
     pub fn clone(self: *IdentifierMap, fromCurrentBlock: bool) !IdentifierMap {
         var result = IdentifierMap.init(self.allocator);
 
-        var it = self.IdentifierMap.iterator();
+        var it = self.identifierMap.iterator();
         while (it.next()) |entry| {
             var copied = entry.value_ptr.*;
             copied.fromCurrentScope = fromCurrentBlock;
-            try result.IdentifierMap.put(entry.key_ptr.*, copied);
+            try result.identifierMap.put(entry.key_ptr.*, copied);
         }
 
         return result;
     }
 
     pub fn deinit(self: *IdentifierMap) !void {
-        self.IdentifierMap.deinit();
+        self.identifierMap.deinit();
     }
 
     pub fn getVar(self: *IdentifierMap, identifier: []const u8) ?IdentifierMapEntry {
-        return self.IdentifierMap.get(identifier);
+        return self.identifierMap.get(identifier);
     }
 
     pub fn appendVar(self: *IdentifierMap, identifier: []const u8, entry: IdentifierMapEntry) !void {
-        try self.IdentifierMap.put(identifier, entry);
+        try self.identifierMap.put(identifier, entry);
     }
+};
+
+pub const Type = union(enum) {
+    Int,
+    Function: struct {
+        paramCount: usize,
+        defined: bool = false,
+    },
+};
+
+pub const SymbolEntry = struct {
+    typeT: Type,
 };
 
 pub const SymbolTable = struct {
     allocator: std.mem.Allocator,
-    symMap: std.StringHashMap(IdentifierMapEntry) = undefined,
+    symMap: std.StringHashMap(SymbolEntry) = undefined,
+
+    pub fn init(
+    allocator: std.mem.Allocator,
+    ) SymbolTable {
+        return .{
+            .allocator = allocator,
+            .symMap = std.StringHashMap(SymbolEntry).init(
+                allocator,
+            ),
+        };
+    }
 
     pub fn deinit(self: *IdentifierMap) !void {
         self.symMap.deinit();
     }
 
-    pub fn getSym(self: *SymbolTable, identifier: []const u8) ?IdentifierMapEntry {
+    pub fn getSym(self: *SymbolTable, identifier: []const u8) ?SymbolEntry {
         return self.symMap.get(identifier);
     }
 
-    pub fn appendSym(self: *SymbolTable, identifier: []const u8, entry: VariableType) !void {
+    pub fn appendSym(self: *SymbolTable, identifier: []const u8, entry: SymbolEntry) !void {
         try self.symMap.put(identifier, entry);
     }
+
 };
 
 pub const SemanticAnalysis = struct {
@@ -99,22 +126,24 @@ pub const SemanticAnalysis = struct {
     transformedAst: Tree = undefined,
 
     identifierMap: IdentifierMap = undefined,
+    symTable: SymbolTable = undefined,
     globalTempVarRegistry: *TempVarRegistry = undefined,
 
     pub fn init(arenaAllocator: *std.heap.ArenaAllocator, tree: Tree, tempVarRegistry: *TempVarRegistry) SemanticAnalysis {
-        return .{ .arena = arenaAllocator, .allocator = arenaAllocator.allocator(), .ast = tree, .transformedBlockItems = .empty, .globalTempVarRegistry = tempVarRegistry, .IdentifierMap = IdentifierMap.init(arenaAllocator.allocator()), .transformedAst = Tree.init(arenaAllocator.allocator()) };
+        return .{ .arena = arenaAllocator, .allocator = arenaAllocator.allocator(), .ast = tree, .transformedBlockItems = .empty, .globalTempVarRegistry = tempVarRegistry, .IdentifierMap = IdentifierMap.init(arenaAllocator.allocator()), 
+        .transformedAst = Tree.init(arenaAllocator.allocator()), .symTable = SymbolTable.init(arenaAllocator.allocator()) };
     }
 
     pub fn deinit(self: *SemanticAnalysis) !void {
         self.ast.deinit();
         self.transformedAst.deinit(); // DOUBLE FREE?
-        try self.IdentifierMap.deinit();
+        try self.identifierMap.deinit();
         // self.arena.deinit();
     }
 
     pub fn resolve(self: *SemanticAnalysis) !void {
         for (self.ast.funs) |fun| {
-            var newIdentifierMap = try self.IdentifierMap.clone(false);
+            var newIdentifierMap = try self.identifierMap.clone(false);
             defer newIdentifierMap.deinit() catch unreachable;
             const funcDecl = try self.resolveFunctionDeclaration(fun, &newIdentifierMap);
             try self.transformedAst.appendFunction(funcDecl);
@@ -286,7 +315,7 @@ pub const SemanticAnalysis = struct {
                 };
             },
             .FuncDecl => |funcDeclr| {
-                const funcDeclr = try self.resolveFunctionDeclaration();
+                const funcDeclr = try self.resolveFunctionDeclaration(funcDeclr, IdentifierMap);
                 return .{
                     .FuncDecl = funcDeclr
                 }
@@ -357,23 +386,29 @@ pub const SemanticAnalysis = struct {
 
         // Add new name to map
         try identifierMap.appendVar(decl.identifier, .{
+            .name = decl.identifier,
+            .newName = decl.identifier,
             .fromCurrentScope = true,
             .hasLinkage = true
         });
 
         // Copy map and resolve params
-        const innerMap = try IdentifierMap.clone(false);
+        var innerMap = try IdentifierMap.clone(false);
         defer innerMap.deinit() catch unreachable;
         const newParams = try self.resolveParams(decl.params, &innerMap);
 
         // resolveBlock bodies
-        if (decl.body) |declBody| {
-            const newBody = try self.resolveBlock(decl.body, &innerMap);
+        if (decl.body) |body| {
+            const newBody = try self.resolveBlock(
+                body,
+                &innerMap,
+            );
+
             return .{
                 .identifier = decl.identifier,
                 .params = newParams,
-                .body = newBody
-            }
+                .body = newBody,
+            };
         }
 
         // return
@@ -399,7 +434,7 @@ pub const SemanticAnalysis = struct {
     pub fn resolveParams(
         self: *SemanticAnalysis,
         params: []FunctionParam,
-        identifierMap: *VariableMap,
+        identifierMap: *IdentifierMap,
     ) ![]FunctionParam {
         var out: std.ArrayList(FunctionParam) = .empty;
 
@@ -525,7 +560,8 @@ pub const SemanticAnalysis = struct {
             },
             .FunctionCall => |funcCall| {
                 if (IdentifierMap.getVar(funcCall.identifier) != null) {
-                    const newFunName = IdentifierMap.getVar(funcCall.identifier).newName orelse return error.NoNewNameForFunctionCall;
+                    const identifier = IdentifierMap.getVar(funcCall.identifier) orelse return error.NoNewNameForFunctionCall;
+                    const newName = identifier.newName;
 
                     if (funcCall.args) |args| {
                         for (args) |argExpId| {
@@ -550,77 +586,160 @@ pub const SemanticAnalysis = struct {
     }
 
     // Type check
-    pub fn typeCheckDeclaration(self: *SemanticAnalysis, decl: VariableDeclaration, symbols: *SymbolTable) !void {
+    pub fn typeCheckDeclaration(self: *SemanticAnalysis, decl: Declaration, symbols: *SymbolTable) !void {
         switch(decl) {
             .VarDecl => |varDecl| {
-                try self.typeCheckVariableDeclaration(varDecl);
+                try self.typeCheckVariableDeclaration(varDecl, symbols);
             },
             .FuncDecl => |funDecl| {
-                try self.typeCheckFunctionDeclaration(funDecl);
+                try self.typeCheckFunctionDeclaration(funDecl, sybols);
             }
         }
     }
 
     pub fn typeCheckVariableDeclaration(self: *SemanticAnalysis, decl: VariableDeclaration, symbols: *SymbolTable) !void {
-        symbols.appendSym(decl.identifier, .Int);
+        try symbols.appendSym(decl.identifier, .{
+            .typeT = .Int,
+        });
         if (decl.init) |initExprId| {
-            try self.typeCheckExprId(initExprId);
+            try self.typeCheckExprId(initExprId, symbols);
         }
     }
 
     pub fn typeCheckFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, symbols: *SymbolTable) !void {
-        const funType = try self.funType(decl.params.length);
+        const funType = try self.funType(decl.params.len);
         const hasBody = decl.body != null;
         var alreadyDefined = false;
 
-        if (symbols.getSym(decl.identifier) != null) {
-            const oldDecl = symbols.get(decl.identifier) orelse return error.NoSymForFuncDeclr;
-            if (oldDecl.typeT != funType) {
-                return error.IncompatibleFunctionDeclarations;
-            }
-            alreadyDefined = true;
-            if (alreadyDefined and hasBody) {
-                return error.FunctionDefinedMoreThanOnce;
+        if (symbols.getSym(decl.identifier)) |old_symbol| {
+            switch (old_symbol.typeT) {
+                .Int => return error.IncompatibleFunctionDeclarations,
+
+                .Function => |oldFunction| {
+                    if (oldFunction.paramCount != decl.params.len) {
+                        return error.IncompatibleFunctionDeclarations;
+                    }
+
+                    if (oldFunction.defined and hasBody) {
+                        return error.FunctionDefinedMoreThanOnce;
+                    }
+
+                    alreadyDefined = oldFunction.defined;
+                },
             }
         }
 
-        symbols.appendSym(decl.identifier, funType); //missing defined field
+        try symbols.appendSym(decl.identifier, .{
+            .typeT = .{
+                .Function = .{
+                    .paramCount = decl.params.len,
+                    .defined = hasBody or alreadyDefined,
+                },
+            },
+        });
 
         if (hasBody) {
             for (decl.params) |param| {
-                symbols.appendSym(param.identifier, .Int);
+                if (param.variableType == .Void) continue;
+                try symbols.appendSym(decl.identifier, .{
+                    .typeT = .Int,
+                });
             }
             try typeCheckBlock(decl.body);
         }
     }
 
-    pub fn typeCheckBlock(self: *SemanticAnalysis, block: Block, symbols: *SymbolTable) !void {
-
+    pub fn typeCheckBlock(
+        self: *SemanticAnalysis,
+        block: Block,
+        symbols: *SymbolTable,
+    ) !void {
+        for (block.items) |item| {
+            switch (item) {
+                .declaration => |decl| try self.typeCheckDeclaration(decl, symbols),
+                .statement => |stmt| try self.typeCheckStatement(stmt, symbols),
+            }
+        }
     }
 
-    pub fn typeCheckExprId(self: *SemanticAnalysis, expr: Expr, symbols: *SymbolTable) !void {
-        const expr = self.ast.getExpr(exprId) orelse return error.SemAnalysisMissingExpr;
+    pub fn typeCheckExprId(
+        self: *SemanticAnalysis,
+        exprId: ExprId,
+        symbols: *SymbolTable,
+    ) !void {
+        const expr = self.transformedAst.getExpr(exprId)
+            orelse return error.SemAnalysisMissingExpr;
         try self.typeCheckExpr(expr, symbols);
     }
 
     pub fn typeCheckExpr(self: *SemanticAnalysis, expr: Expr, symbols: *SymbolTable) !void {
         switch(expr) {
-            .FunctionCall => |funDecl| {
-                fType = symbols.getSym(funDecl.identifier) orelse return error.SemNoFunDeclForIdentifier;
-                if (fType == .Int) {
+            .FunctionCall => |call| {
+                const sym = symbols.getSym(call.identifier)
+                    orelse return error.UndeclaredFunctionCall;
 
-                } else if (fType.paramCount != funDecl.args.length) {
+                switch (sym.typeT) {
+                    .Function => |fun| {
+                        const argCount = if (call.args) |args| args.len else 0;
 
-                } 
-                for (funDecls.args) |arg| {
-                    try selftypeCheckExprId(arg, symbols);
+                        if (fun.paramCount != argCount) {
+                            return error.FunctionCalledWithWrongNumberOfArgs;
+                        }
+
+                        if (call.args) |args| {
+                            for (args) |argId| {
+                                try self.typeCheckExprId(argId, symbols);
+                            }
+                        }
+                    },
+                    .Int => return error.VariableUsedAsFunction,
                 }
             },
             .Var => |varExpr| {
-                if (self.symbols.get(varExpr.identifier).? != .Int) {
-                    return error.FunctionNameUsedAsVariable;
+                const sym = symbols.getSym(varExpr.identifier)
+                    orelse return error.UndeclaredVariable;
+
+                switch (sym.typeT) {
+                    .Int => {},
+                    .Function => return error.FunctionNameUsedAsVariable,
                 }
             },
+
+            .UnaryOp => |unary| {
+                try self.typeCheckExprId(unary.expr, symbols);
+            },
+
+            .BinaryOp => |binary| {
+                try self.typeCheckExprId(binary.left, symbols);
+                try self.typeCheckExprId(binary.right, symbols);
+            },
+
+            .Assignment => |assignment| {
+                try self.typeCheckExprId(
+                    assignment.leftExpr,
+                    symbols,
+                );
+                try self.typeCheckExprId(
+                    assignment.rightExpr,
+                    symbols,
+                );
+            },
+
+            .Conditional => |conditional| {
+                try self.typeCheckExprId(
+                    conditional.condition,
+                    symbols,
+                );
+                try self.typeCheckExprId(
+                    conditional.leftExpr,
+                    symbols,
+                );
+                try self.typeCheckExprId(
+                    conditional.rightExpr,
+                    symbols,
+                );
+            },
+            
         }
     }
 
