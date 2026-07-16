@@ -153,14 +153,21 @@ pub const SemanticAnalysis = struct {
     }
 
     pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
-        for (self.transformedAst.rootFun.body.items) |*blockItem| {
-            switch (blockItem.*) {
-                .statement => |stmnt| {
-                    blockItem.* = .{
-                        .statement = try self.labelStatement(stmnt, null),
-                    };
-                },
-                .declaration => {},
+        for (self.transformedAst.funs) |*function| {
+            if (function.body) |*body| {
+                for (body.items) |*item| {
+                    switch (item.*) {
+                        .statement => |statement| {
+                            item.* = .{
+                                .statement = try self.labelStatement(
+                                    statement,
+                                    null,
+                                ),
+                            };
+                        },
+                        .declaration => {},
+                    }
+                }
             }
         }
     }
@@ -302,7 +309,15 @@ pub const SemanticAnalysis = struct {
                     }
                 }
                 const uniqueName = try self.globalTempVarRegistry.getTempVarNameWithPrefix(self.allocator, declaration.identifier);
-                try identifierMap.appendVar(declaration.identifier, .{ .name = uniqueName, .fromCurrentBlock = true });
+                try identifierMap.appendVar(
+                    declaration.identifier,
+                    .{
+                        .name = uniqueName,
+                        .newName = uniqueName,
+                        .fromCurrentScope = true,
+                        .hasLinkage = false,
+                    },
+                );
 
                 const initExpr: ?ExprId = declaration.init;
                 if (declaration.init) |initExpressionId| {
@@ -526,7 +541,7 @@ pub const SemanticAnalysis = struct {
                 };
             },
             .Var => |varExpr| {
-                const entry = IdentifierMap.getVar(varExpr.identifier) orelse return error.UndeclaredVariable;
+                const entry = identifierMap.getVar(varExpr.identifier) orelse return error.UndeclaredVariable;
                 return .{ .Var = .{ .identifier = entry.name } };
             },
             .BinaryOp => |bin| {
@@ -567,6 +582,15 @@ pub const SemanticAnalysis = struct {
     }
 
     // Type check
+    pub fn typeCheck(self: *SemanticAnalysis) !void {
+        for (self.transformedAst.funs) |function| {
+            try self.typeCheckFunctionDeclaration(
+                function,
+                &self.symTable,
+            );
+        }
+    }
+
     pub fn typeCheckDeclaration(self: *SemanticAnalysis, decl: Declaration, symbols: *SymbolTable) !void {
         switch (decl) {
             .VarDecl => |varDecl| {
@@ -700,9 +724,43 @@ pub const SemanticAnalysis = struct {
                 );
             },
 
-            .For => {
-                // Check initializer, condition, post-expression,
-                // and body in the same way as identifier resolution.
+            .For => |loop| {
+                switch (loop.init) {
+                    .InitExpr => |initExpr| {
+                        if (initExpr.expr) |expressionId| {
+                            try self.typeCheckExprId(
+                                expressionId,
+                                symbols,
+                            );
+                        }
+                    },
+
+                    .Declaration => |declaration| {
+                        try self.typeCheckDeclaration(
+                            declaration.decl,
+                            symbols,
+                        );
+                    },
+                }
+
+                if (loop.condition) |conditionId| {
+                    try self.typeCheckExprId(
+                        conditionId,
+                        symbols,
+                    );
+                }
+
+                if (loop.exp) |postId| {
+                    try self.typeCheckExprId(
+                        postId,
+                        symbols,
+                    );
+                }
+
+                try self.typeCheckStatementId(
+                    loop.body,
+                    symbols,
+                );
             },
 
             .Compound => |compound| {
