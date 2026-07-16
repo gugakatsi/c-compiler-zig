@@ -614,7 +614,7 @@ pub const AsmGeneration = struct {
 
         if (stackPadding != 0) {
             try self.instructions.append(self.allocator, .{
-                .AllocateStack = .{ .bytes = stackPadding },
+                .AllocateStack = .{ .bytes = @intCast(stackPadding) },
             });
         }
 
