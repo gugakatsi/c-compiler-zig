@@ -20,6 +20,8 @@ const IfStatement = trees.IfStatement;
 const StatementId = trees.StatementId;
 const ForInit = trees.ForInit;
 const ExprId = trees.ExprId;
+const FunctionDeclaration = trees.FunctionDeclaration;
+const FunctionCall = trees.FunctionCall;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -109,21 +111,14 @@ pub const TackyLabel = struct {
     identifier: []const u8,
 };
 
-pub const TackyVarType = union(enum) {
-    .Int,
-    .Void
-};
+pub const TackyVarType = enum { Int, Void };
 
 pub const TackyParam = struct {
     variableType: TackyVarType,
     identifier: []const u8,
-}
-
-pub const TackyFunCall = struct {
-    identifier: []const u8,
-    args: []TackyVal,
-    dst: TackyVal
 };
+
+pub const TackyFunCall = struct { identifier: []const u8, args: []TackyVal, dst: TackyVal };
 
 pub const TackyBinaryOperator = enum { SUBSTRACT, ADDITION, MULTIPLY, DIVIDE, REMAINDER, AND, OR, NOT_EQUAL, EQUAL, LESS_THAN, GREATER_THAN, LESS_OR_EQUAL, GREATER_OR_EQUAL };
 
@@ -168,51 +163,88 @@ pub const Tacky = struct {
     }
 
     pub fn convertToTacky(self: *Tacky) !void {
-        for (self.ast.funs) |func| {
-            try self.getInstructions(func.body.items);
-        }   
-    }
+        var functions: std.ArrayList(TackyFunction) = .empty;
+        defer functions.deinit(self.allocator);
 
-    pub fn convertToTackyFun(self: *Tacky, fun: FunctionDeclaration) !TackyFunction {
-        const rootFun = self.ast.rootFun;
+        for (self.ast.funs) |function| {
+            if (function.body == null) continue;
 
-        try self.getInstructions(rootFun.body.items);
-        // Hack to handle empty voids
-        try self.instructions.append(self.allocator, .{
-            .Return = .{ .val = .{
-                .Constant = 0,
-            } },
-        });
-        const instrs = try self.instructions.toOwnedSlice(self.allocator);
+            const tackyFunction =
+                try self.convertToTackyFun(function);
+
+            try functions.append(
+                self.allocator,
+                tackyFunction,
+            );
+        }
 
         self.tackyProgramOutput = .{
-            .function = TackyFunction{
-                .identifier = rootFun.name,
-                .body = instrs,
+            .functions = try functions.toOwnedSlice(self.allocator),
+        };
+    }
+
+    pub fn convertToTackyFun(
+        self: *Tacky,
+        function: FunctionDeclaration,
+    ) !TackyFunction {
+        const body = function.body orelse
+            return error.TackyFunctionHasNoBody;
+
+        try self.getInstructions(body.items);
+
+        // C functions implicitly return 0 in this compiler subset.
+        try self.instructions.append(self.allocator, .{
+            .Return = .{
+                .val = .{ .Constant = 0 },
             },
+        });
+
+        const instructions =
+            try self.instructions.toOwnedSlice(self.allocator);
+
+        var params: std.ArrayList(TackyParam) = .empty;
+        defer params.deinit(self.allocator);
+
+        for (function.params) |param| {
+            if (param.variableType == .Void) continue;
+
+            try params.append(self.allocator, .{
+                .variableType = .Int,
+                .identifier = param.identifier,
+            });
+        }
+
+        return .{
+            .identifier = function.identifier,
+            .params = try params.toOwnedSlice(self.allocator),
+            .body = instructions,
         };
     }
 
     pub fn convertToTackyFunCall(self: *Tacky, fun: FunctionCall) !TackyVal {
-        // execute Expression -> convert them to tacky instrs
-        // V1,V2 , copy results
-        // result = FunCall(fun, [v1, v2, v2])
         var args: std.ArrayList(TackyVal) = .empty;
-        for (fun.args) |arg| {
-            const des = try self.exprToTackyInstrs();
-            try args.append(self.allocator, des);
+        defer args.deinit(self.allocator);
+
+        if (fun.args) |argIds| {
+            for (argIds) |argId| {
+                const argExpr = self.ast.getExpr(argId) orelse return error.TackyErrorNoExprWithIdDuringFunctionCall;
+
+                const argVal = try self.exprToTackyInstrs(argExpr);
+                try args.append(self.allocator, argVal);
+            }
         }
-        // Create result var
-        const resultName = try self.globalTempVarRegistry.getTempVarName(self.allocator); //FIXME: change with prefix if-identifier
+
+        const resultName = try self.globalTempVarRegistry.getTempVarName(self.allocator);
         const result = TackyVal{ .Var = .{ .name = resultName } };
-        // Call
+
         try self.instructions.append(self.allocator, .{
-            .FunctionCall = .{
+            .FunCall = .{
                 .identifier = fun.identifier,
-                .args = args.toOwnedSlice(self.allocator),
-                .dst = result
-            } 
+                .args = try args.toOwnedSlice(self.allocator),
+                .dst = result,
+            },
         });
+
         return result;
     }
 
@@ -388,7 +420,7 @@ pub const Tacky = struct {
             },
         }
     }
-    
+
     pub fn ifStatementToTackyInstrs(self: *Tacky, stmnt: IfStatement) anyerror!void {
         if (stmnt.elseStatement) |elseStatementId| {
             const expr = self.ast.getExpr(stmnt.cond) orelse return error.TackyErrorNoExprWithIdDuringIfStmnt;
@@ -448,18 +480,42 @@ pub const Tacky = struct {
         }
     }
 
-    pub fn declarationToTackyInstrs(self: *Tacky, declrtn: Declaration) anyerror!void {
-        if (declrtn.init) |initExprId| {
-            const initExpr = self.ast.getExpr(initExprId) orelse return error.TackyErrorNoExprWithIdDuringDeclaration;
-            const initResult = try self.exprToTackyInstrs(initExpr);
+    pub fn declarationToTackyInstrs(
+        self: *Tacky,
+        declaration: Declaration,
+    ) anyerror!void {
+        switch (declaration) {
+            .VarDecl => |variable| {
+                if (variable.init) |initId| {
+                    const initExpr =
+                        self.ast.getExpr(initId) orelse
+                        return error.TackyMissingInitializer;
 
-            const dst = TackyVal{ .Var = .{ .name = declrtn.identifier } };
+                    const source =
+                        try self.exprToTackyInstrs(initExpr);
 
-            try self.instructions.append(self.allocator, .{
-                .Copy = .{ .src = initResult, .dst = dst },
-            });
+                    const destination = TackyVal{
+                        .Var = .{
+                            .name = variable.identifier,
+                        },
+                    };
+
+                    try self.instructions.append(
+                        self.allocator,
+                        .{
+                            .Copy = .{
+                                .src = source,
+                                .dst = destination,
+                            },
+                        },
+                    );
+                }
+            },
+
+            .FuncDecl => {},
         }
     }
+
     // .Var => {},
     // .Assignment => {},
     // .Return => |ret_stmt| {
@@ -474,6 +530,9 @@ pub const Tacky = struct {
     //
     pub fn exprToTackyInstrs(self: *Tacky, expr: Expr) anyerror!TackyVal {
         switch (expr) {
+            .FunctionCall => |fun| {
+                return try self.convertToTackyFunCall(fun);
+            },
             .Int => |int| {
                 return TackyVal{
                     .Constant = int,
