@@ -170,7 +170,7 @@ pub const Tacky = struct {
         var functions: std.ArrayList(TackyFunction) = .empty;
         defer functions.deinit(self.allocator);
 
-        for (self.ast.funs) |function| {
+        for (self.ast.funs.items) |function| {
             if (function.body == null) continue;
 
             const tackyFunction =
@@ -420,7 +420,7 @@ pub const Tacky = struct {
                 }
             },
             .Declaration => |initDeclr| {
-                try self.declarationToTackyInstrs(initDeclr.decl);
+                try self.declarationToTackyInstrs(.{ .VarDecl = initDeclr.decl });
             },
         }
     }

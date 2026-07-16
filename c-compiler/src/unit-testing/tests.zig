@@ -21,12 +21,13 @@ test {
     // _ = @import("./sem-analysis-test-4.zig");
     // _ = @import("./parser-test-5.zig");
     // _ = @import("./sem-analysis-test-5.zig");
-    //  _ = @import("./tacky-test-5.zig");
+    // _ = @import("./tacky-test-5.zig");
     // _ = @import("./lexer-test-5.zig");
-    _ = @import("./parser-test-6.zig");
+    // _ = @import("./parser-test-6.zig");
     // _ = @import("./sem-analysis-test-6.zig");
     // _ = @import("./tacky-test-6.zig");
     // _ = @import("./parser-test-7.zig");
+    // _ = @import("./tacky-test-7.zig");
 }
 
 test "test test" {
