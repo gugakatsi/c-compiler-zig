@@ -4,6 +4,9 @@ const asmGen = @import("./asm-generation.zig");
 const AsmProgram = asmGen.AsmProgram;
 const AsmFunction = asmGen.AsmFunction;
 const AsmInstruction = asmGen.AsmInstruction;
+const DeallocateStack = asmGen.DeallocateStack;
+const Push = asmGen.Push;
+const Call = asmGen.Call;
 
 // x64 arch code-emission
 pub const CodeEmission = struct {
@@ -24,8 +27,8 @@ pub const CodeEmission = struct {
     }
 
     pub fn buildCode(self: *CodeEmission) !void {
-        for (AsmProgram.functions) |asmFunc| {
-            try self.writeFunction(asmFunc, self.allocator);
+        for (self.program.functions) |asmFunc| {
+            try self.writeFunction(asmFunc);
         }
     }
 
@@ -80,14 +83,35 @@ pub const CodeEmission = struct {
         try w.print("addq ${d}, %rsp\n", .{instr.bytes});
     }
 
-    pub fn writePushInstr(self: *CodeEmission, instr: Push) !void {
+    pub fn writePushInstr(
+        self: *CodeEmission,
+        instr: asmGen.Push,
+    ) !void {
         const w = self.asmCode.writer(self.allocator);
-        try w.print("pushq ${s}\n", .{self.convertOperand(instr.operand)});
+
+        var buf: [64]u8 = undefined;
+
+        const operandString = switch (instr.operand) {
+            .Register => |register| register.toStr(8),
+            else => try instr.operand.toStr(&buf),
+        };
+
+        try w.print(
+            "    pushq {s}\n",
+            .{operandString},
+        );
     }
 
-    pub fn writeCallInstr(self: *CodeEmission, instr: Call) !void {
+    pub fn writeCallInstr(
+        self: *CodeEmission,
+        instr: asmGen.Call,
+    ) !void {
         const w = self.asmCode.writer(self.allocator);
-        try w.print("call ${s}\n", .{instr.identifier});
+
+        try w.print(
+            "    call _{s}\n",
+            .{instr.identifier},
+        );
     }
 
     pub fn writeLabelInstr(self: *CodeEmission, instr: asmGen.AsmLabelInstr) !void {
