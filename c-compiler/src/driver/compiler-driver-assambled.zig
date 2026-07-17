@@ -75,6 +75,8 @@ pub const AssembledCompiler = struct {
 
         self.semAnalysis = SemanticAnalysis.init(&arena, self.parser.?.ast, &tempVarRegistry);
         try self.semAnalysis.?.resolve();
+        try self.semAnalysis.?.resolveStatementLabels();
+        try self.semAnalysis.?.typeCheck();
 
         self.tacky = Tacky.init(&arena, self.semAnalysis.?.transformedAst, &tempVarRegistry);
         try self.tacky.?.convertToTacky();
