@@ -21,7 +21,18 @@ const TackyParam = tacky.TackyParam;
 const TackyFunCall = tacky.TackyFunCall;
 
 pub const AsmProgram = struct {
-    functions: []AsmFunction,
+    functions: []AsmTopLevel,
+};
+
+pub const AsmTopLevel = union(enum) {
+    Function: AsmFunction,
+    StaticVariable: AsmStaticVariable
+};
+
+pub const AsmStaticVariable = struct {
+    identifier: []const u8,
+    global: bool = false,
+    init: i64
 };
 
 pub const AsmFunction = struct {
@@ -167,6 +178,7 @@ pub const Operand = union(enum) {
     Imm: i64,
     Pseudo: PseudoRegister,
     Stack: StackSlot,
+    Data: DataRegister,
 
     pub fn toStr(self: *const Operand, buf: []u8) ![]const u8 {
         return switch (self.*) {
@@ -176,6 +188,10 @@ pub const Operand = union(enum) {
             .Stack => |stack| stack.toStr(buf),
         };
     }
+};
+
+pub const DataRegister = struct {
+    identifier: []const u8
 };
 
 pub const PseudoRegister = struct {
@@ -385,6 +401,10 @@ pub const AsmGeneration = struct {
                 },
             });
         }
+    }
+
+    pub fn genTopLevelStaticVariable(self: *AsmGeneration, decl: TackyStaticVariable) !void {
+
     }
 
     pub fn genInstructions(self: *AsmGeneration, tackyInstrs: []const TackyInstr) !void {

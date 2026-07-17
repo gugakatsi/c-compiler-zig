@@ -36,10 +36,19 @@ const LabelVarRegistry = @import("./temp-registries.zig").LabelVarRegistry;
 // unary_operator = Complement | Negate
 
 pub const TackyProgram = struct {
-    functions: []TackyFunction,
+    functions: []TackyTopLevel,
+};
+
+pub const TackyTopLevel = union(enum) { Function: TackyFunction, StaticVariable: TackyStaticVariable };
+
+pub const TackyStaticVariable = struct {
+    identifier: []const u8,
+    global: bool = false,
+    init: i64,
 };
 
 pub const TackyFunction = struct {
+    global: bool = false,
     identifier: []const u8,
     params: []TackyParam,
     body: []TackyInstr,
@@ -165,6 +174,8 @@ pub const Tacky = struct {
 
     //     // self.arena.deinit();
     // }
+
+    pub fn convertSymbolsToTacky(self: Tacky) !void {}
 
     pub fn convertToTacky(self: *Tacky) !void {
         var functions: std.ArrayList(TackyFunction) = .empty;

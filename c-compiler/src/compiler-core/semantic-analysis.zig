@@ -152,6 +152,10 @@ pub const SemanticAnalysis = struct {
         }
     }
 
+    pub fn resolveFileScopeVarDeclaration(self: *SemanticAnalysis, identifierMap: *IdentifierMap) !Declaration {}
+
+    pub fn resolveLocalVarDeclaration(self: *SemanticAnalysis, identifierMap: *IdentifierMap) !Declaration {}
+
     pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
         for (self.transformedAst.funs.items) |*function| {
             if (function.body) |*body| {

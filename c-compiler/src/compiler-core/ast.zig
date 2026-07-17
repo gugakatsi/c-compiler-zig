@@ -10,7 +10,7 @@ const TokenHelper = tokens_mod.TokenHelper;
 pub const Tree = struct {
     allocator: std.mem.Allocator,
     rootFun: Function = undefined,
-    funs: std.ArrayList(FunctionDeclaration) = .empty,
+    declarations: std.ArrayList(Declaration) = .empty,
     id: i32 = 0,
 
     exprStorage: std.AutoHashMap(i32, Expr) = undefined,
@@ -60,8 +60,8 @@ pub const Tree = struct {
         // }
     }
 
-    pub fn appendFunction(self: *Tree, fun: FunctionDeclaration) !void {
-        try self.funs.append(self.allocator, fun);
+    pub fn appendDeclaration(self: *Tree, decl: Declaration) !void {
+        try self.declarations.append(self.allocator, decl);
     }
 
     pub fn appendBlock(self: *Tree, id: i32, block: Block) !void {
@@ -186,6 +186,7 @@ pub const FunctionDeclaration = struct {
     identifier: []const u8,
     params: []FunctionParam,
     body: ?Block = null,
+    storageClass: ?StorageClass = null,
 };
 
 pub const VariableType = union(enum) { Int, Void };
@@ -198,6 +199,7 @@ pub const FunctionParam = struct {
 pub const VariableDeclaration = struct {
     identifier: []const u8,
     init: ?ExprId = null,
+    storageClass: ?StorageClass = null,
 };
 
 pub const Expr = union(enum) {
@@ -239,6 +241,8 @@ pub const Assignment = struct {
     leftExpr: ExprId,
     rightExpr: ExprId,
 };
+
+pub const StorageClass = enum { STATIC, EXTERN };
 
 pub const Declaration = union(enum) { VarDecl: VariableDeclaration, FuncDecl: FunctionDeclaration };
 

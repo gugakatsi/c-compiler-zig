@@ -1,0 +1,6 @@
+<program> ::= { <declaration> }
+
+<variable-declaration> ::= { <specifier> }+ <identifier> [ "=" <exp> ] ";"
+<function-declaration> ::= { <specifier> }+ <identifier> "(" <param-list> ")" ( <block> | ";")
+
+<specifier> ::= "int" | "static" | "extern"

@@ -72,10 +72,12 @@ pub const Parser = struct {
 
     pub fn parse(self: *Parser) !void {
         while (self.peekCurrentToken() != null) {
-            const func = try self.parseFunction();
-            try self.ast.appendFunction(func);
+            const declaration = try self.parseTopLevelDeclaration();
+            try self.ast.appendDeclaration(declaration);
         }
     }
+
+    pub fn parseTopLevelDeclaration(self: *Parser) !Declaration {}
 
     // <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
     // ->
@@ -206,6 +208,8 @@ pub const Parser = struct {
             return BlockItem{ .statement = statement };
         }
     }
+
+    pub fn parseTypeAndStorageClass(self: *Parser) !void {}
 
     // Declaration
     // <declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
