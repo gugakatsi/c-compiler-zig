@@ -196,6 +196,14 @@ pub const Lexer = struct {
 
         const word = self.inputContent[start..self.inputCursor];
 
+        // Storage
+        if (TokenHelper.isStaticKeyword(word) != null) {
+            return .{ .tokenType = .STATIC_KEYW, .word = word };
+        }
+        if (TokenHelper.isExternKeyword(word) != null) {
+            return .{ .tokenType = .EXTERN_KEYW, .word = word };
+        }
+
         if (TokenHelper.isIntKeyW(word) != null) {
             return .{ .tokenType = .INT_KEYW, .word = word };
         }

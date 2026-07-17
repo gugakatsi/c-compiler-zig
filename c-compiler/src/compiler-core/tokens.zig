@@ -12,11 +12,15 @@ pub const TOKENS = enum {
     RETURN_KEYW,
     VOID_KEYW,
 
+    // Storage
+    STATIC_KEYW,
+    EXTERN_KEYW,
+
     // UNARY OPS
     COMPLEMENT_OP,
     NEGATION_OP,
     DECREMENT_OP,
-    
+
     // COMMA
     COMMA,
 
@@ -117,6 +121,15 @@ pub const OperatorPrecedenceHelper = struct {
 pub const TokenHelper = struct {
     pub fn getTokenMatchFor(word: []const u8) TOKENS {
         _ = word;
+    }
+
+    // Storage Keys
+    pub fn isStaticKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "static");
+    }
+
+    pub fn isExternKeyword(word: []const u8) bool {
+        return std.mem.eql(u8, word, "extern");
     }
 
     // LOOPS KEYWS
