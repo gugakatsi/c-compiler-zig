@@ -414,8 +414,6 @@ pub const AsmGeneration = struct {
         }
     }
 
-    pub fn genTopLevelStaticVariable(self: *AsmGeneration, decl: TackyStaticVariable) !void {}
-
     pub fn genInstructions(self: *AsmGeneration, tackyInstrs: []const TackyInstr) !void {
         for (tackyInstrs) |instr| {
             switch (instr) {
