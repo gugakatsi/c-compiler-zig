@@ -37,6 +37,11 @@ const UuidGen = utilities.uuid.UUID;
 
 // Grammar: <exp> ::= <int> | <unop> <exp> | "(" <exp> ")"
 // <unop> ::= "-" | "~"
+pub const TypeAndStorageClass = struct {
+    varType: VariableType,
+    storageClass: ?StorageClass = null,
+};
+
 pub const Parser = struct {
     allocator: std.mem.Allocator,
     tokens: []const Token,
@@ -77,7 +82,96 @@ pub const Parser = struct {
         }
     }
 
-    pub fn parseTopLevelDeclaration(self: *Parser) !Declaration {}
+    // <declaration> ::= <variable-declaration> | <function-declaration>
+    // <variable-declaration>
+    // <function-declaration>
+    pub fn parseTopLevelDeclaration(self: *Parser) !Declaration {
+        const typeAndStorage = try self.parseTypeAndStorageClass();
+        try self.expectAndAdvance(TokenType.IDENTIFIER);
+        const identifier = self.takeToken();
+        const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+
+        if (tokn.tokenType == TokenType.OPEN_PARENTH) {
+            const fun = try self.parseFunctionFromMiddleTopLevel(identifier, typeAndStorage);
+            return .{ .FuncDecl = fun };
+        }
+
+        var initExprId: ?ExprId = null;
+        if (tokn.tokenType == TokenType.EQUALS) {
+            try self.expectAndAdvance(TokenType.EQUALS);
+            const initExpr = try self.parseExpression(0);
+            initExprId = self.uuid.getUid();
+            try self.ast.appendExpr(initExprId, initExpr);
+        }
+
+        return .{ .VarDecl = .{ .identifier = identifier.word, .storageClass = typeAndStorage.storageClass, .init = initExprId } };
+    }
+
+    pub fn parseSpecifiers(self: *Parser) ![]Specifiers {
+        const specifiers: std.ArrayList(Specifiers) = .empty;
+        defer specifiers.deinit(self.allocator);
+        var tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+        while (tokn.tokenType != TokenType.IDENTIFIER) {
+            switch(tokn) {
+                .INT_KEYW => {
+                    try specifiers.append(self.allocator, .{
+                        .VariableType = .Int
+                    });
+                },
+                .EXTERN_KEYW => {
+                    try specifiers.append(self.allocator, .{
+                        .StorageClass = .EXTERN,
+                    })
+                },
+                .STATIC_KEYW => {
+                    try specifiers.append(self.allocator, .{
+                        .StorageClass = .STATIC,
+                    })
+                },
+                else =>{
+                    return error.ParserInvalidSpecifiersInDeclaration;
+                }
+            }
+            tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+        } 
+        try self.expect(TokenType.IDENTIFIER);
+
+        return specifiers.toOwnedSlice();
+    }
+
+    pub fn parseTypeAndStorageClass(self: *Parser, specifiers: []Specifiers) !void {
+        const types: std.ArrayList(VariableType) = .empty;
+        const storageClasses: std.ArrayList(StorageClass) = .empty;
+        defer types.deinit(self.allocator);
+        defer types.deinit(self.allocator);
+
+        for (specifiers) |specifier| {
+            switch (specifier) {
+                .VariableType => |varType| {
+                    try types.append(self.allocator, varType);
+                },
+                StorageClass => |storClass| {
+                    try storageClass.append(self.allocator, storClass);
+                },
+            }
+        }
+
+        if (types.items.len != 1) {
+            return error.ParserErrorInvalidTypeSpecifier;
+        }
+
+        if (storageClasses.items.len > 1) {
+            return error.ParserErrorInvalidStorageClass;
+        }
+
+        const Type = VariableType.Int;
+        var storageClass: ?StorageClass = null;
+        if (storageClass.items.len == 1) {
+            storageClass = storageClasses.items[0];
+        }
+
+        return TypeAndStorageClass{ .varType = Type, .storageClass = storageClass };
+    }
 
     // <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
     // ->
@@ -105,14 +199,31 @@ pub const Parser = struct {
         return FunctionDeclaration{ .identifier = identifier.word, .params = params, .body = body };
     }
 
-    pub fn parseFunctionFromMiddle(self: *Parser, identifier: []const u8) !FunctionDeclaration {
+    pub fn parseFunctionFromMiddleTopLevel(self: *Parser, identifier: []const u8, typeAndStorage: TypeAndStorageClass) !FunctionDeclaration {
+        try self.expectAndAdvance(TokenType.OPEN_PARENTH);
+        const params = try self.parseFunctionParams();
+        errdefer self.allocator.free(params);
+        try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
+
+        const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
+        if (tokn.tokenType == TokenType.SEMICOLON) {
+            self.advance();
+            return FunctionDeclaration{ .identifier = identifier.word, .params = params };
+        }
+        // Parse funciton body if no ;
+        const body = try self.parseFunctionBody();
+
+        return FunctionDeclaration{ .identifier = identifier.word, .params = params, .body = body, .storageClass = typeAndStorage.storageClass };
+    }
+
+    pub fn parseFunctionFromMiddleInBlockLevel(self: *Parser, identifier: []const u8, typeAndStorage: TypeAndStorageClass) !FunctionDeclaration {
         try self.expectAndAdvance(TokenType.OPEN_PARENTH);
         const params = try self.parseFunctionParams();
         errdefer self.allocator.free(params);
         try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
 
         try self.expectAndAdvance(TokenType.SEMICOLON);
-        return FunctionDeclaration{ .identifier = identifier, .params = params };
+        return FunctionDeclaration{ .identifier = identifier, .params = params, .storageClass = typeAndStorage.storageClass };
     }
 
     pub fn parseFunctionBody(self: *Parser) !Block {
@@ -209,12 +320,11 @@ pub const Parser = struct {
         }
     }
 
-    pub fn parseTypeAndStorageClass(self: *Parser) !void {}
-
     // Declaration
     // <declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
     pub fn parseDeclaration(self: *Parser, minPrec: i32) !Declaration {
-        try self.expectAndAdvance(TokenType.INT_KEYW);
+        // try self.expectAndAdvance(TokenType.INT_KEYW);
+        const typeAndStorageClass = try self.parseSpecifiers();
 
         try self.expect(TokenType.IDENTIFIER);
         const name = self.takeToken();
@@ -225,25 +335,26 @@ pub const Parser = struct {
             self.advance();
             return .{ .VarDecl = .{
                 .identifier = name.word,
+                .storageClass = typeAndStorage.storageClass
             } };
         }
 
         // FIXME?
         if (next.tokenType == TokenType.OPEN_PARENTH) {
-            const funDecl = try self.parseFunctionFromMiddle(name.word);
+            const funDecl = try self.parseFunctionFromMiddleInBlockLevel(name.word);
             return .{
                 .FuncDecl = funDecl,
             };
         }
-
+        
         try self.expectAndAdvance(TokenType.EQUALS);
-
         const initExpr = try self.parseExpression(minPrec);
         const uid = self.uuid.getUid();
         try self.ast.appendExpr(uid, initExpr);
 
         return .{ .VarDecl = .{
             .identifier = name.word,
+            .storageClass = typeAndStorage.storageClass.
             .init = uid,
         } };
     }
