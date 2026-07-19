@@ -346,7 +346,7 @@ pub const Parser = struct {
                 .FuncDecl = funDecl,
             };
         }
-        
+
         try self.expectAndAdvance(TokenType.EQUALS);
         const initExpr = try self.parseExpression(minPrec);
         const uid = self.uuid.getUid();
@@ -425,7 +425,7 @@ pub const Parser = struct {
             const statement = try self.parseStatement();
 
             const statementId = self.uuid.getUid();
-            try self.ast.appendStmnt(statementId, statement); //
+            try self.ast.appendStmnt(statementId, statement); // 
 
             return .{ .For = .{ .labelIdentifier = "for-loop-id", .init = forInit, .condition = expr2Id, .exp = expr3Id, .body = statementId } };
         } else if (tokn.tokenType == .BREAK_KEYW) {

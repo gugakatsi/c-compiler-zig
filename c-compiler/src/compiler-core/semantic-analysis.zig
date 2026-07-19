@@ -84,9 +84,15 @@ pub const Type = union(enum) {
     },
 };
 
-pub const SymbolEntry = struct {
-    typeT: Type,
-};
+pub const FunAttr = struct { defined: bool = false, global: bool = false };
+
+pub const StaticAttr = struct { initialValue: i64, global: bool = false };
+
+pub const LocalAttr = struct {};
+
+pub const SymbolAttrs = union(enum) { FunAttr: FunAttr, StaticAttr: StaticAttr, LocalAttr: LocalAttr };
+
+pub const SymbolEntry = struct { typeT: Type, attr: SymbolAttrs };
 
 pub const SymbolTable = struct {
     allocator: std.mem.Allocator,
@@ -141,18 +147,26 @@ pub const SemanticAnalysis = struct {
     }
 
     pub fn resolve(self: *SemanticAnalysis) !void {
-        for (self.ast.funs.items) |function| {
+        for (self.ast.declaration.items) |decl| {
             const resolved =
-                try self.resolveFunctionDeclaration(
-                    function,
-                    &self.identifierMap,
-                );
+                try resolveFileScopeVarDeclaration(decl, self.identifierMap);
 
-            try self.transformedAst.appendFunction(resolved);
+            try self.transformedAst.appendDeclaration(resolved);
         }
     }
 
-    pub fn resolveFileScopeVarDeclaration(self: *SemanticAnalysis, identifierMap: *IdentifierMap) !Declaration {}
+    pub fn resolveFileScopeVarDeclaration(self: *SemanticAnalysis, declaration: Declaration, identifierMap: *IdentifierMap) !Declaration {
+        switch (declaration) {
+            .VarDecl => |decl| {
+                try identifierMap.appendVar(.{ .name = decl.identifier, .newName = decl.identifier, .fromCurrentScope = true, .hasLinkage = true });
+                return decl;
+            },
+            .FuncDecl => |decl| {
+                try identifierMap.appendVar(.{ .name = decl.identifier, .newName = decl.identifier, .fromCurrentScope = true, .hasLinkage = true });
+                return decl;
+            },
+        }
+    }
 
     pub fn resolveLocalVarDeclaration(self: *SemanticAnalysis, identifierMap: *IdentifierMap) !Declaration {}
 
@@ -309,9 +323,18 @@ pub const SemanticAnalysis = struct {
             .VarDecl => |declaration| {
                 if (identifierMap.getVar(declaration.identifier)) |entry| {
                     if (entry.fromCurrentScope) {
-                        return error.DuplicateVariableDeclaration;
+                        // return error.DuplicateVariableDeclaration;
+                        if (!entry.hasLinkage and entry.storageClass == .EXTERN) {
+                            return error.SemAnalysisErrorConflictingLocalDeclarations;
+                        }
                     }
                 }
+
+                if (declaration.storageClass == .EXTERN) {
+                    try identifierMap.appendVar(.{ .name = declaration.identifier, .newName = declaration.identifier, .fromCurrentScope = true, .hasLinkage = true });
+                    return declaration;
+                }
+
                 const uniqueName = try self.globalTempVarRegistry.getTempVarNameWithPrefix(self.allocator, declaration.identifier);
                 try identifierMap.appendVar(
                     declaration.identifier,
@@ -618,6 +641,7 @@ pub const SemanticAnalysis = struct {
     pub fn typeCheckFunctionDeclaration(self: *SemanticAnalysis, decl: FunctionDeclaration, symbols: *SymbolTable) anyerror!void {
         const hasBody = decl.body != null;
         var alreadyDefined = false;
+        var global = decl.storageClass != .STATIC;
 
         if (symbols.getSym(decl.identifier)) |old_symbol| {
             switch (old_symbol.typeT) {
@@ -633,10 +657,16 @@ pub const SemanticAnalysis = struct {
                     }
 
                     alreadyDefined = oldFunction.defined;
+
+                    if (oldFunction.attr.global and oldFunction.storageClass == .STATIC) {
+                        return error.SemAnalysisErrorStaticFuncDeclFollowsNonStatic;
+                    }
+                    global = oldFunction.attr.global;
                 },
             }
         }
 
+        const attrs = SymbolAttrs{ .FunAttr = .{ .deifned = alreadyDefined or hasBody, .global = global } };
         try symbols.appendSym(decl.identifier, .{
             .typeT = .{
                 .Function = .{
@@ -644,17 +674,100 @@ pub const SemanticAnalysis = struct {
                     .defined = hasBody or alreadyDefined,
                 },
             },
+            .attr = attrs,
         });
 
         if (decl.body) |body| {
             for (decl.params) |param| {
                 if (param.variableType == .Void) continue;
-                try symbols.appendSym(param.identifier, .{
-                    .typeT = .Int,
-                });
+                try symbols.appendSym(param.identifier, .{ .typeT = .Int, .attrs = attrs });
             }
 
             try self.typeCheckBlock(body, symbols);
+        }
+    }
+
+    pub fn typecheck_file_scope_variable_declaration(
+        self: *SemanticAnalysis,
+        declaration: Declaration,
+        symbols: *SymbolTable,
+    ) anyerror!void {
+        var initialValue: ?InitializerType = null;
+        switch (declaration) {
+            .VarDecl => |varDecl| {
+                switch (varDecl.init) {
+                    .Int => {
+                        initialValue = .{ .Int = varDecl.init };
+                    },
+                    .Null => {
+                        initialValue = .{.Tentaive};
+                    },
+                    else => {
+                        return error.SemAnalysisErrorNonConstantInitializer;
+                    },
+                }
+
+                var global = (varDecl.storageClass != .STATIC);
+
+                if (try self.symbols.getSym(varDecl.identifier)) |oldVarDecl| {
+                    if (oldVarDecl.typeT != .Int) {
+                        return error.FuncRedeclaredAsVariable;
+                    }
+                    if (varDecl.storageClass == .EXTERN) {
+                        global = oldVarDecl.attr.global;
+                    } else if (oldVarDecl.attr.global != global) {
+                        return error.SemAnalysisErrorConflictingVariableLinkage;
+                    }
+
+                    if (oldVarDecl.init == .Int) {
+                        if (initialValue == .Int) {
+                            return error.SemAnalysisErroConflicitingFileScopeVariableDefs;
+                        } else {
+                            initialValue = oldVarDecl.attr.init;
+                        }
+                    } else if (initialValue != .Int and oldVarDecl.attr.init == .TENTATIVE) {
+                        initialValue = .TENTATIVE;
+                    }
+                    attrs = SymbolAttrs{ .StaticAttr = .{ .init = initialValue, .global = global } };
+                    try symbols.appendSym(varDecl.identifier, .{ .name = varDecl.identifier, .attr = attrs });
+                }
+            },
+            .FuncDecl => |funcDecl| {},
+        }
+    }
+
+    pub fn typeCheckLocalVarDeclaration(self: *SemanticAnalysis, decl: VariableDeclaration, symbols: *SymbolTable) anyerror!void {
+        if (decl.storageClass == .EXTERN) {
+            if (decl.init != .Null) {
+                return error.InitializerOnLocalExternVarDeclration;
+            }
+            if (try symbols.getSym(decl.identifier)) |entry| {
+                if (entry.typeT != .Int) {
+                    return error.FunctionRedeclaredAsVariable;
+                }
+            } else {
+                try symbols.appendSym(decl.identifier, .typeT = .Int, .attr = .{
+                    .init = .NoInitializer,
+                    .global = true
+                });
+            }
+        } else if (decl.storageClass == .STATIC) {} else {
+            if (decl.init == .Int) {
+                initialValue = .{ .Int = decl.init };
+            } else if (decl.init == .Null) {
+                initialValue = .{ .Int = 0 };
+            } else {
+                return error.NonConstantInitializerOnLocalVariable;
+            }
+            try symbols.appendSym(decl.identifier, .typeT = .Int, .attr = .StaticAttr {
+                .init =initialValue,
+                .global = false
+            })
+        } else {
+            try symbols.appendSym(decl.identifier, .typeT = .Int, .attr = .LocalAttr{})
+            if (decl.init != .Null) {
+                try self.typeCheckExprId(decl.init, symbols);
+            }
         }
     }
 
