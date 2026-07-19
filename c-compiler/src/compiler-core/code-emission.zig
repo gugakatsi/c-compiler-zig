@@ -78,6 +78,40 @@ pub const CodeEmission = struct {
         }
     }
 
+    pub fn writeStaticVariable(self: *CodeEmission, instr: AsmStaticVariable) !void {
+        const w = self.asmCode.writer(self.allocator);
+        switch (instr.init) |_| {
+            0 => {
+                if (instr.global) {
+                    try self.writeGlobalDirective(instr.identifier);
+                }
+                try w.print("  .bss\n", .{identifier});
+                try self.writeAligmentDirective();
+                try w.print("{s}\n", .{identifier});
+                try w.print("  .zero 4\n", .{});
+            },
+            else => {
+                if (instr.global) {
+                    try self.writeGlobalDirective(instr.identifier);
+                }
+                try w.print("  .data\n", .{identifier});
+                try self.writeAligmentDirective();
+                try w.print("{s}\n", .{identifier});
+                try w.print("  .long {d}\n", .{instr.init});
+            },
+        }
+    }
+
+    pub fn writeGlobalDirective(self: *CodeEmission, identifier: []const u8) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print(".globl <{s}>\n", .{identifier});
+    }
+
+    pub fn writeAligmentDirective(self: *CodeEmission) !void {
+        const w = self.asmCode.writer(self.allocator);
+        try w.print(".balign <{d}>\n", .{4}); // MACOS ONLY Balign
+    }
+
     pub fn writeDeallocateStackInstr(self: *CodeEmission, instr: DeallocateStack) !void {
         const w = self.asmCode.writer(self.allocator);
         try w.print("addq ${d}, %rsp\n", .{instr.bytes});

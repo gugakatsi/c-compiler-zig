@@ -24,16 +24,9 @@ pub const AsmProgram = struct {
     functions: []AsmTopLevel,
 };
 
-pub const AsmTopLevel = union(enum) {
-    Function: AsmFunction,
-    StaticVariable: AsmStaticVariable
-};
+pub const AsmTopLevel = union(enum) { Function: AsmFunction, StaticVariable: AsmStaticVariable };
 
-pub const AsmStaticVariable = struct {
-    identifier: []const u8,
-    global: bool = false,
-    init: i64
-};
+pub const AsmStaticVariable = struct { identifier: []const u8, global: bool = false, init: i64 };
 
 pub const AsmFunction = struct {
     name: []const u8,
@@ -186,12 +179,17 @@ pub const Operand = union(enum) {
             .Imm => |value| std.fmt.bufPrint(buf, "${d}", .{value}),
             .Pseudo => |pseudo| pseudo.toStr(),
             .Stack => |stack| stack.toStr(buf),
+            .Data => |data| data.toStr(buf),
         };
     }
 };
 
 pub const DataRegister = struct {
-    identifier: []const u8
+    identifier: []const u8,
+
+    pub fn toStr(self: DataRegister, buf: []u8) []const u8 {
+        return std.fmt.bufPrint(buf, "{s}(%rip)", .{self.identifier});
+    }
 };
 
 pub const PseudoRegister = struct {
@@ -340,17 +338,30 @@ pub const AsmGeneration = struct {
     }
 
     pub fn build(self: *AsmGeneration) !void {
-        var functions: std.ArrayList(AsmFunction) = .empty;
+        var functions: std.ArrayList(AsmTopLevel) = .empty;
         defer functions.deinit(self.allocator);
 
-        for (self.tackyProgram.functions) |function| {
-            try functions.append(
-                self.allocator,
-                try self.genFunction(function),
-            );
+        for (self.tackyProgram.functions) |tackyTopLevel| {
+            switch (tackyTopLevel) {
+                .Function => |fun| {
+                    try functions.append(
+                        self.allocator,
+                        .{ .Function = try self.genFunction(fun) },
+                    );
+                },
+                .StaticVariable => |staticVar| {
+                    try functions.append(self.allocator, .{
+                        .StaticVariable = try self.genStaticVariable(staticVar),
+                    });
+                },
+            }
         }
 
         self.programOutput = .{ .functions = try functions.toOwnedSlice(self.allocator) };
+    }
+
+    pub fn genStaticVariable(self: *AsmGeneration, staticVar: TackyStaticVariable) !AsmStaticVariable {
+        return AsmStaticVariable{ .identifier = staticVar.identifier, .global = staticVar.global, .init = staticVar.init };
     }
 
     pub fn genFunction(
@@ -403,9 +414,7 @@ pub const AsmGeneration = struct {
         }
     }
 
-    pub fn genTopLevelStaticVariable(self: *AsmGeneration, decl: TackyStaticVariable) !void {
-
-    }
+    pub fn genTopLevelStaticVariable(self: *AsmGeneration, decl: TackyStaticVariable) !void {}
 
     pub fn genInstructions(self: *AsmGeneration, tackyInstrs: []const TackyInstr) !void {
         for (tackyInstrs) |instr| {
