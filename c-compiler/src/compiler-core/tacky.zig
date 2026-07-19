@@ -175,7 +175,42 @@ pub const Tacky = struct {
     //     // self.arena.deinit();
     // }
 
-    pub fn convertSymbolsToTacky(self: Tacky) !void {}
+    pub fn convertSymbolsToTacky(self: Tacky, symbols: *SymbolTable) ![]StaticVariable {
+        const tackyDefs: std.ArrayList(StaticVariable) = .empty;
+        defer tackyDefs.deinit(self.allocator);
+
+        const iterator = symbols.symMap.iterator();
+        while (iterator.next()) |entry| {
+            switch (entry.attr) {
+                .StaticAttr => |staticAttr| {
+                    switch (staticAttr.init) {
+                        .Initial => {
+                            try tackyDefs.append(self.allocator, TackyStaticVariable{
+                                .identifier = staticAttr.identifier,
+                                .global = staticAttr.global,
+                                .init = staticAttr.init,
+                            });
+                        },
+                        .Tenative => {
+                            try tackyDefs.append(self.allocator, TackyStaticVariable{
+                                .identifier = staticAttr.identifier,
+                                .global = staticAttr.global,
+                                .init = 0,
+                            });
+                        },
+                        .NoInitializer => {
+                            continue;
+                        },
+                    }
+                },
+                else => {
+                    continue;
+                },
+            }
+        }
+
+        return tackyDefs.toOwnedSlice();
+    }
 
     pub fn convertToTacky(self: *Tacky) !void {
         var functions: std.ArrayList(TackyFunction) = .empty;

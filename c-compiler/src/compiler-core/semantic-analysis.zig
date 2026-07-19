@@ -122,6 +122,14 @@ pub const SymbolTable = struct {
     }
 };
 
+// HELPER
+// const tag = std.meta.activeTag(data);
+
+// if (tag == .int) {
+//     // Handle integer logic
+// }
+
+
 pub const SemanticAnalysis = struct {
     allocator: std.mem.Allocator,
     arena: *std.heap.ArenaAllocator,
