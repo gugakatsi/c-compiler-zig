@@ -80,17 +80,25 @@ pub const Type = union(enum) {
     Int,
     Function: struct {
         paramCount: usize,
-        defined: bool = false,
+        // defined: bool = false,
     },
+};
+
+pub const InitialValue = union(enum) {
+    Tentative,
+    Initial: i64,
+    NoInitializer,
 };
 
 pub const FunAttr = struct { defined: bool = false, global: bool = false };
 
-pub const StaticAttr = struct { initialValue: i64, global: bool = false };
+pub const StaticAttr = struct {
+    initialValue: InitialValue,
+    global: bool = false,
+};
 
-pub const LocalAttr = struct {};
 
-pub const SymbolAttrs = union(enum) { FunAttr: FunAttr, StaticAttr: StaticAttr, LocalAttr: LocalAttr };
+pub const SymbolAttrs = union(enum) { FunAttr: FunAttr, StaticAttr: StaticAttr, LocalAttr };
 
 pub const SymbolEntry = struct { typeT: Type, attr: SymbolAttrs };
 
@@ -166,12 +174,16 @@ pub const SemanticAnalysis = struct {
     pub fn resolveFileScopeVarDeclaration(self: *SemanticAnalysis, declaration: Declaration, identifierMap: *IdentifierMap) !Declaration {
         switch (declaration) {
             .VarDecl => |decl| {
-                try identifierMap.appendVar(.{ .name = decl.identifier, .newName = decl.identifier, .fromCurrentScope = true, .hasLinkage = true });
-                return decl;
+                try identifierMap.appendVar(decl.identifier, .{ .name = decl.identifier, .newName = decl.identifier, .fromCurrentScope = true, .hasLinkage = true });
+                return .{
+                    .VarDecl = decl
+                };
             },
             .FuncDecl => |decl| {
-                try identifierMap.appendVar(.{ .name = decl.identifier, .newName = decl.identifier, .fromCurrentScope = true, .hasLinkage = true });
-                return decl;
+                const resolvedFun = try self.resolveFunctionDeclaration(decl, identifierMap);
+                return .{
+                    .FuncDecl = resolvedFun
+                };
             },
         }
     }
@@ -179,7 +191,7 @@ pub const SemanticAnalysis = struct {
     pub fn resolveLocalVarDeclaration(self: *SemanticAnalysis, identifierMap: *IdentifierMap) !Declaration {}
 
     pub fn resolveStatementLabels(self: *SemanticAnalysis) !void {
-        for (self.transformedAst.funs.items) |*function| {
+        for (self.transformedAst.declarations.items) |*function| {
             if (function.body) |*body| {
                 for (body.items) |*item| {
                     switch (item.*) {
@@ -332,7 +344,7 @@ pub const SemanticAnalysis = struct {
                 if (identifierMap.getVar(declaration.identifier)) |entry| {
                     if (entry.fromCurrentScope) {
                         // return error.DuplicateVariableDeclaration;
-                        if (!entry.hasLinkage and entry.storageClass == .EXTERN) {
+                        if (!entry.hasLinkage and declaration.storageClass == .EXTERN) {
                             return error.SemAnalysisErrorConflictingLocalDeclarations;
                         }
                     }
@@ -359,7 +371,7 @@ pub const SemanticAnalysis = struct {
                     try self.resolveExprId(initExpressionId, identifierMap);
                 }
 
-                return .{ .VarDecl = .{ .identifier = uniqueName, .init = initExpr } };
+                return .{ .VarDecl = .{ .identifier = declaration.identifier, .init = initExpr, .storageClass = declaration.storageClass } };
             },
             .FuncDecl => |funcDeclr| {
                 const resolved = try self.resolveLocalFunctionDeclaration(funcDeclr, identifierMap);
@@ -459,6 +471,9 @@ pub const SemanticAnalysis = struct {
         // . To process a local function declaration, first
         // check if it has a body. If it does, throw an error; otherwise, call resolve
         // _function_declaration, which we defined in Listing 9-19.
+        if (decl.storageClass == .STATIC) {
+            return error.StaticFunctionDeclarationInBlockScope;
+        }
         if (decl.body) |body| {
             _ = body;
             return error.ErrorLocalFuncDeclarationWithBody;
@@ -651,8 +666,8 @@ pub const SemanticAnalysis = struct {
         var alreadyDefined = false;
         var global = decl.storageClass != .STATIC;
 
-        if (symbols.getSym(decl.identifier)) |old_symbol| {
-            switch (old_symbol.typeT) {
+        if (symbols.getSym(decl.identifier)) |oldSymbol| {
+            switch (oldSymbol.typeT) {
                 .Int => return error.IncompatibleFunctionDeclarations,
 
                 .Function => |oldFunction| {
@@ -660,15 +675,20 @@ pub const SemanticAnalysis = struct {
                         return error.IncompatibleFunctionDeclarations;
                     }
 
-                    if (oldFunction.defined and hasBody) {
+                    const oldAttrs = switch (oldSymbol.attr) {
+                        .Function => |attrs| attrs,
+                        else => return error.InvalidFunctionAttributes,
+                    };
+
+                    if (oldAttrs.defined and decl.body != null) {
                         return error.FunctionDefinedMoreThanOnce;
                     }
 
-                    alreadyDefined = oldFunction.defined;
-
-                    if (oldFunction.attr.global and oldFunction.storageClass == .STATIC) {
-                        return error.SemAnalysisErrorStaticFuncDeclFollowsNonStatic;
+                    if (oldAttrs.global and decl.storageClass == .STATIC) {
+                        return error.StaticFunctionFollowsNonStatic;
                     }
+
+                    alreadyDefined = oldFunction.defined;
                     global = oldFunction.attr.global;
                 },
             }
@@ -688,7 +708,10 @@ pub const SemanticAnalysis = struct {
         if (decl.body) |body| {
             for (decl.params) |param| {
                 if (param.variableType == .Void) continue;
-                try symbols.appendSym(param.identifier, .{ .typeT = .Int, .attrs = attrs });
+                try symbols.appendSym(param.identifier, .{
+                    .typeT = .Int,
+                    .attr = .Local,
+                });
             }
 
             try self.typeCheckBlock(body, symbols);
@@ -700,19 +723,22 @@ pub const SemanticAnalysis = struct {
         declaration: Declaration,
         symbols: *SymbolTable,
     ) anyerror!void {
-        var initialValue: ?InitializerType = null;
+        var initialValue: ?InitialValue = null;
         switch (declaration) {
             .VarDecl => |varDecl| {
-                switch (varDecl.init) {
-                    .Int => {
-                        initialValue = .{ .Int = varDecl.init };
-                    },
-                    .Null => {
-                        initialValue = .{.Tentaive};
-                    },
-                    else => {
-                        return error.SemAnalysisErrorNonConstantInitializer;
-                    },
+                if (varDecl.init) |initializer_id| blk: {
+                    const initializer =
+                        self.transformedAst.getExpr(initializer_id) orelse
+                        return error.SemAnalysisMissingExpr;
+
+                    break :blk switch (initializer) {
+                        .Int => initialValue = .{ .Initial = value },
+                        else => return error.NonConstantInitializer,
+                    };
+                } else if (varDecl.storageClass == .EXTERN) {
+                    initialValue = .NoInitializer;
+                } else {
+                    initialValue = .Tentative;
                 }
 
                 var global = (varDecl.storageClass != .STATIC);
@@ -759,7 +785,7 @@ pub const SemanticAnalysis = struct {
                     .global = true
                 });
             }
-        } else if (decl.storageClass == .STATIC) {} else {
+        } else if (decl.storageClass == .STATIC) {
             if (decl.init == .Int) {
                 initialValue = .{ .Int = decl.init };
             } else if (decl.init == .Null) {
