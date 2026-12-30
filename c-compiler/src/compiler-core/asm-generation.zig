@@ -19,6 +19,10 @@ const TackyJumpIfNotZero = tacky.TackyJumpIfNotZero;
 const TackyLabel = tacky.TackyLabel;
 const TackyParam = tacky.TackyParam;
 const TackyFunCall = tacky.TackyFunCall;
+const TackyStaticVariable = tacky.TackyStaticVariable;
+
+const sem = @import("./semantic-analysis.zig");
+const SymbolTable = sem.SymbolTable;
 
 pub const AsmProgram = struct {
     functions: []AsmTopLevel,
@@ -30,6 +34,7 @@ pub const AsmStaticVariable = struct { identifier: []const u8, global: bool = fa
 
 pub const AsmFunction = struct {
     name: []const u8,
+    global: bool,
     instructions: []AsmInstruction,
     stackSize: i32 = 0,
 };
@@ -187,8 +192,12 @@ pub const Operand = union(enum) {
 pub const DataRegister = struct {
     identifier: []const u8,
 
-    pub fn toStr(self: DataRegister, buf: []u8) []const u8 {
-        return std.fmt.bufPrint(buf, "{s}(%rip)", .{self.identifier});
+    pub fn toStr(self: DataRegister, buf: []u8) ![]const u8 {
+        return std.fmt.bufPrint(
+            buf,
+            "_{s}(%rip)",
+            .{self.identifier},
+        );
     }
 };
 
@@ -301,6 +310,7 @@ pub const PseudoRegistry = struct {
 
 pub const AsmGeneration = struct {
     allocator: std.mem.Allocator,
+    symbols: *SymbolTable,
 
     instructions: std.ArrayList(AsmInstruction) = .empty,
     compiledPassedInstrs: std.ArrayList(AsmInstruction) = .empty,
@@ -311,9 +321,14 @@ pub const AsmGeneration = struct {
     tackyProgram: *const TackyProgram,
     programOutput: ?AsmProgram = null,
 
-    pub fn init(allocator: std.mem.Allocator, tackyProgram: *const TackyProgram) AsmGeneration {
+    pub fn init(
+        allocator: std.mem.Allocator,
+        tackyProgram: *const TackyProgram,
+        symbols: *SymbolTable,
+    ) AsmGeneration {
         return .{
             .allocator = allocator,
+            .symbols = symbols,
             .instructions = .empty,
             .compiledPassedInstrs = .empty,
             .pseudoIdentifiersMap = std.StringHashMap(StackSlot).init(allocator),
@@ -329,8 +344,13 @@ pub const AsmGeneration = struct {
         self.pseudoIdentifiersMap.deinit();
 
         if (self.programOutput) |program| {
-            for (program.functions) |function| {
-                self.allocator.free(function.instructions);
+            for (program.functions) |item| {
+                switch (item) {
+                    .Function => |fun| {
+                        self.allocator.free(fun.instructions);
+                    },
+                    .StaticVariable => {},
+                }
             }
 
             self.allocator.free(program.functions);
@@ -361,6 +381,7 @@ pub const AsmGeneration = struct {
     }
 
     pub fn genStaticVariable(self: *AsmGeneration, staticVar: TackyStaticVariable) !AsmStaticVariable {
+        _ = self;
         return AsmStaticVariable{ .identifier = staticVar.identifier, .global = staticVar.global, .init = staticVar.init };
     }
 
@@ -379,6 +400,7 @@ pub const AsmGeneration = struct {
 
         return .{
             .name = function.identifier,
+            .global = function.global,
             .instructions = try self.compiledPassedInstrs.toOwnedSlice(
                 self.allocator,
             ),
@@ -841,12 +863,12 @@ pub const AsmGeneration = struct {
 
             .Cmp => |cmp| {
                 const op1_stack = switch (cmp.operand1) {
-                    .Stack => true,
+                    .Stack, .Data => true,
                     else => false,
                 };
 
                 const op2_stack = switch (cmp.operand2) {
-                    .Stack => true,
+                    .Stack, .Data => true,
                     else => false,
                 };
 
@@ -890,12 +912,12 @@ pub const AsmGeneration = struct {
 
             .Binary => |b| {
                 const op1_stack = switch (b.operand1) {
-                    .Stack => true,
+                    .Stack, .Data => true,
                     else => false,
                 };
 
                 const op2_stack = switch (b.operand2) {
-                    .Stack => true,
+                    .Stack, .Data => true,
                     else => false,
                 };
 
@@ -961,12 +983,12 @@ pub const AsmGeneration = struct {
         switch (instr) {
             .Move => |m| {
                 const from_stack = switch (m.from) {
-                    .Stack => true,
+                    .Stack, .Data => true,
                     else => false,
                 };
 
                 const to_stack = switch (m.to) {
-                    .Stack => true,
+                    .Stack, .Data => true,
                     else => false,
                 };
 
@@ -1039,10 +1061,33 @@ pub const AsmGeneration = struct {
         };
     }
 
-    fn fixOperandPseudo(self: *AsmGeneration, operand: Operand) !Operand {
+    fn fixOperandPseudo(
+        self: *AsmGeneration,
+        operand: Operand,
+    ) !Operand {
         return switch (operand) {
-            .Pseudo => |pseudo| .{
-                .Stack = try self.getOrCreateStackForIdentifier(pseudo.identifier),
+            .Pseudo => |pseudo| blk: {
+                if (self.symbols.getSym(pseudo.identifier)) |symbol| {
+                    switch (symbol.attr) {
+                        .StaticAttr => {
+                            break :blk .{
+                                .Data = .{
+                                    .identifier = pseudo.identifier,
+                                },
+                            };
+                        },
+                        .LocalAttr => {},
+                        .FunAttr => {
+                            return error.FunctionUsedAsVariable;
+                        },
+                    }
+                }
+
+                break :blk .{
+                    .Stack = try self.getOrCreateStackForIdentifier(
+                        pseudo.identifier,
+                    ),
+                };
             },
             else => operand,
         };

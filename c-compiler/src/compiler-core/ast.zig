@@ -20,7 +20,6 @@ pub const Tree = struct {
     pub fn init(allocator: std.mem.Allocator) Tree {
         return .{
             .allocator = allocator,
-            .funs = .empty,
             .exprStorage = .init(allocator),
             .stmntStorage = .init(allocator),
             .blockStorage = .init(allocator),
@@ -29,12 +28,12 @@ pub const Tree = struct {
     }
 
     pub fn deinit(self: *Tree) void {
-        for (self.funs.items) |function| {
-            self.allocator.free(function.params);
-            if (function.body) |body| {
-                self.allocator.free(body.items);
-            }
-        }
+        // for (self.funs.items) |function| {
+        //     self.allocator.free(function.params);
+        //     if (function.body) |body| {
+        //         self.allocator.free(body.items);
+        //     }
+        // }
 
         self.exprStorage.deinit();
         self.stmntStorage.deinit();
@@ -48,7 +47,7 @@ pub const Tree = struct {
         }
         self.blockStorage.deinit();
 
-        self.funs.deinit(self.allocator);
+        // self.funs.deinit(self.allocator);
     }
 
     pub fn prettyPrint(self: *Tree) void {

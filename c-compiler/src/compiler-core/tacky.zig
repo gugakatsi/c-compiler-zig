@@ -2,6 +2,7 @@ const std = @import("std");
 
 const tokens_mod = @import("./tokens.zig");
 const trees = @import("./ast.zig");
+const sem = @import("./semantic-analysis.zig");
 
 const Tree = trees.Tree;
 const Function = trees.Function;
@@ -22,6 +23,7 @@ const ForInit = trees.ForInit;
 const ExprId = trees.ExprId;
 const FunctionDeclaration = trees.FunctionDeclaration;
 const FunctionCall = trees.FunctionCall;
+const SymbolTable = sem.SymbolTable;
 
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
@@ -175,70 +177,94 @@ pub const Tacky = struct {
     //     // self.arena.deinit();
     // }
 
-    pub fn convertSymbolsToTacky(self: Tacky, symbols: *SymbolTable) ![]StaticVariable {
-        const tackyDefs: std.ArrayList(StaticVariable) = .empty;
-        defer tackyDefs.deinit(self.allocator);
+    pub fn convertSymbolsToTacky(
+        self: *Tacky,
+        symbols: *SymbolTable,
+        definitions: *std.ArrayList(TackyTopLevel),
+    ) !void {
+        var iterator = symbols.symMap.iterator();
 
-        const iterator = symbols.symMap.iterator();
         while (iterator.next()) |entry| {
-            switch (entry.attr) {
+            const identifier = entry.key_ptr.*;
+            const symbol = entry.value_ptr.*;
+
+            switch (symbol.attr) {
                 .StaticAttr => |staticAttr| {
-                    switch (staticAttr.init) {
-                        .Initial => {
-                            try tackyDefs.append(self.allocator, TackyStaticVariable{
-                                .identifier = staticAttr.identifier,
-                                .global = staticAttr.global,
-                                .init = staticAttr.init,
-                            });
+                    const initialValue: i64 =
+                        switch (staticAttr.initialValue) {
+                            .Initial => |value| value,
+                            .Tentative => 0,
+                            .NoInitializer => continue,
+                        };
+
+                    try definitions.append(self.allocator, .{
+                        .StaticVariable = .{
+                            .identifier = identifier,
+                            .global = staticAttr.global,
+                            .init = initialValue,
                         },
-                        .Tenative => {
-                            try tackyDefs.append(self.allocator, TackyStaticVariable{
-                                .identifier = staticAttr.identifier,
-                                .global = staticAttr.global,
-                                .init = 0,
-                            });
-                        },
-                        .NoInitializer => {
-                            continue;
-                        },
-                    }
+                    });
                 },
-                else => {
-                    continue;
+                else => continue,
+            }
+        }
+    }
+
+    pub fn convertToTacky(
+        self: *Tacky,
+        symbols: *SymbolTable,
+    ) !void {
+        var definitions: std.ArrayList(TackyTopLevel) = .empty;
+        defer definitions.deinit(self.allocator);
+
+        for (self.ast.declarations.items) |declaration| {
+            switch (declaration) {
+                .FuncDecl => |function| {
+                    if (function.body == null) continue;
+
+                    const tackyFunction =
+                        try self.convertToTackyFun(
+                            function,
+                            symbols,
+                        );
+
+                    try definitions.append(self.allocator, .{
+                        .Function = tackyFunction,
+                    });
                 },
+
+                // Handled through the symbol table.
+                .VarDecl => {},
             }
         }
 
-        return tackyDefs.toOwnedSlice();
-    }
-
-    pub fn convertToTacky(self: *Tacky) !void {
-        var functions: std.ArrayList(TackyFunction) = .empty;
-        defer functions.deinit(self.allocator);
-
-        for (self.ast.funs.items) |function| {
-            if (function.body == null) continue;
-
-            const tackyFunction =
-                try self.convertToTackyFun(function);
-
-            try functions.append(
-                self.allocator,
-                tackyFunction,
-            );
-        }
+        try self.convertSymbolsToTacky(
+            symbols,
+            &definitions,
+        );
 
         self.tackyProgramOutput = .{
-            .functions = try functions.toOwnedSlice(self.allocator),
+            .functions = try definitions.toOwnedSlice(
+                self.allocator,
+            ),
         };
     }
 
     pub fn convertToTackyFun(
         self: *Tacky,
         function: FunctionDeclaration,
+        symbols: *SymbolTable,
     ) !TackyFunction {
         const body = function.body orelse
             return error.TackyFunctionHasNoBody;
+
+        const symbol = symbols.getSym(function.identifier) orelse
+            return error.TackyMissingFunctionSymbol;
+
+        const global = switch (symbol.attr) {
+            .FunAttr => |attrs| attrs.global,
+            else => return error.TackyInvalidFunctionSymbol,
+        };
 
         try self.getInstructions(body.items);
 
@@ -265,6 +291,7 @@ pub const Tacky = struct {
         }
 
         return .{
+            .global = global,
             .identifier = function.identifier,
             .params = try params.toOwnedSlice(self.allocator),
             .body = instructions,
@@ -536,6 +563,8 @@ pub const Tacky = struct {
     ) anyerror!void {
         switch (declaration) {
             .VarDecl => |variable| {
+                if (variable.storageClass != null) return;
+
                 if (variable.init) |initId| {
                     const initExpr =
                         self.ast.getExpr(initId) orelse
