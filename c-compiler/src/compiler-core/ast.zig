@@ -9,7 +9,6 @@ const TokenHelper = tokens_mod.TokenHelper;
 // Major
 pub const Tree = struct {
     allocator: std.mem.Allocator,
-    rootFun: Function = undefined,
     declarations: std.ArrayList(Declaration) = .empty,
     id: i32 = 0,
 
@@ -27,38 +26,52 @@ pub const Tree = struct {
         };
     }
 
-    pub fn deinit(self: *Tree) void {
-        // for (self.funs.items) |function| {
-        //     self.allocator.free(function.params);
-        //     if (function.body) |body| {
-        //         self.allocator.free(body.items);
-        //     }
-        // }
-
-        self.exprStorage.deinit();
-        self.stmntStorage.deinit();
-
-        // if (self.rootFun.body.len > 0) {
-        //     self.allocator.free(self.rootFun.body);
-        // }
-        var it = self.blockStorage.iterator();
-        while (it.next()) |entry| {
-            self.allocator.free(entry.value_ptr.items);
+    // Each stored node owns its immediate slices. IDs are references only.
+    fn freeExpr(self: *Tree, expr: Expr) void {
+        switch (expr) {
+            .FunctionCall => |call| if (call.args) |args| self.allocator.free(args),
+            else => {},
         }
+    }
+    fn freeStatement(self: *Tree, stmt: Statement) void {
+        switch (stmt) {
+            .Return => |ret| self.freeExpr(ret.returnValue),
+            .Expression => |expr| self.freeExpr(expr),
+            else => {},
+        }
+    }
+    fn freeBlock(self: *Tree, block: Block) void {
+        for (block.items) |item| switch (item) {
+            .statement => |stmt| self.freeStatement(stmt),
+            .declaration => |decl| self.freeDeclaration(decl),
+        };
+        self.allocator.free(block.items);
+    }
+    fn freeDeclaration(self: *Tree, decl: Declaration) void {
+        switch (decl) {
+            .FuncDecl => |fun| {
+                self.allocator.free(fun.params);
+                if (fun.body) |body| self.freeBlock(body);
+            },
+            .VarDecl => {},
+        }
+    }
+    pub fn deinit(self: *Tree) void {
+        for (self.declarations.items) |decl| self.freeDeclaration(decl);
+        self.declarations.deinit(self.allocator);
+        var expressions = self.exprStorage.valueIterator();
+        while (expressions.next()) |expr| self.freeExpr(expr.*);
+        self.exprStorage.deinit();
+        var statements = self.stmntStorage.valueIterator();
+        while (statements.next()) |stmt| self.freeStatement(stmt.*);
+        self.stmntStorage.deinit();
+        var blocks = self.blockStorage.valueIterator();
+        while (blocks.next()) |block| self.freeBlock(block.*);
         self.blockStorage.deinit();
-
-        // self.funs.deinit(self.allocator);
     }
-
     pub fn prettyPrint(self: *Tree) void {
-        std.debug.print("\n[TREE ID]: {any}, number of funcs {any}\n", .{ self.id, self.funs.items.len });
-
-        self.rootFun.prettyPrint();
-        // for (self.funs.items) |fun| {
-        //     fun.prettyPrint();
-        // }
+        for (self.declarations.items) |decl| std.debug.print("{any}\n", .{decl});
     }
-
     pub fn appendDeclaration(self: *Tree, decl: Declaration) !void {
         try self.declarations.append(self.allocator, decl);
     }

@@ -1,0 +1,1 @@
+../writing-a-c-compiler-tests/tests/chapter_10/invalid_types/conflicting_function_linkage_2.c-StaticFunctionFollowsNonStatic

@@ -1,0 +1,1 @@
+../writing-a-c-compiler-tests/tests/chapter_10/invalid_types/non_constant_static_initializer.c-NonConstantInitializer

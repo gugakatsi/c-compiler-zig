@@ -1,0 +1,1 @@
+../writing-a-c-compiler-tests/tests/chapter_10/invalid_types/static_block_scope_function_declaration.c-StaticFunctionDeclarationInBlockScope

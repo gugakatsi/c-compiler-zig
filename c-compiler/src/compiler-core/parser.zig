@@ -30,7 +30,6 @@ const StorageClass = trees.StorageClass;
 const Token = tokens_mod.Token;
 const TokenType = tokens_mod.TOKENS;
 
-const OperatorPrecedenceHelper = tokens_mod.OperatorPrecedenceHelper;
 const UuidGen = utilities.uuid.UUID;
 
 // exp = Constant(int) | Unary(unary_operator, exp)
@@ -57,27 +56,20 @@ pub const Parser = struct {
     // blockItems
     blockItems: std.ArrayList(BlockItem) = .empty,
 
-    // operator precMap
     uuid: UuidGen,
-    operatorPrecMap: OperatorPrecedenceHelper,
 
     pub fn init(allocator: std.mem.Allocator, tokens: []const Token) Parser {
-        var prec = OperatorPrecedenceHelper.init(allocator);
-        prec.populatePrecMap() catch unreachable;
-
         return .{
             .allocator = allocator,
             .tokens = tokens,
             .tokenCursor = 0,
             .ast = Tree.init(allocator),
-            .operatorPrecMap = prec,
             .blockItems = .empty,
             .uuid = .{},
         };
     }
     pub fn deinit(self: *Parser) void {
         self.ast.deinit();
-        self.operatorPrecMap.deinit();
         self.blockItems.deinit(self.allocator);
     }
 
@@ -287,6 +279,7 @@ pub const Parser = struct {
         const identifier = self.takeToken();
         try self.expectAndAdvance(TokenType.OPEN_PARENTH);
         const args = try self.parseFunctionArgs();
+        errdefer if (args) |ids| self.allocator.free(ids);
         try self.expectAndAdvance(TokenType.CLOSE_PARENTH);
         // try self.expectAndAdvance(TokenType.SEMICOLON);
         return .{ .identifier = identifier.word, .args = args };
@@ -462,7 +455,6 @@ pub const Parser = struct {
         } else if (tokn.tokenType == .RETURN_KEYW) {
             try self.expectAndAdvance(TokenType.RETURN_KEYW);
             const expr = try self.parseExpression(0);
-            std.debug.print("Current token {any}", .{self.tokens[self.tokenCursor]});
             try self.expectAndAdvance(TokenType.SEMICOLON);
             return Statement{
                 .Return = ReturnStatement{
@@ -596,7 +588,7 @@ pub const Parser = struct {
         while (true) {
             const nextToken = self.peekCurrentToken() orelse break;
 
-            const prec = self.operatorPrecMap.getPrecedenceFor(nextToken.tokenType) orelse break;
+            const prec = precedence(nextToken.tokenType) orelse break;
             if (prec < minPrec) break;
 
             if (nextToken.tokenType == TokenType.EQUALS) {
@@ -660,8 +652,24 @@ pub const Parser = struct {
         return left;
     }
 
+    // The grammar is fixed; no fallible allocation during Parser.init.
+    fn precedence(token: TokenType) ?i32 {
+        return switch (token) {
+            .ASTERISK, .FORWARD_SLASH, .PERCENT_SIGN => 50,
+            .PLUS_SIGN, .NEGATION_OP => 45,
+            .LESS_THAN, .GREATER_THAN, .LESS_THAN_OR_EQUAL, .GREATER_THAN_OR_EQUAL => 35,
+            .LOGICAL_EQUALS, .NOT_EQUALS => 30,
+            .AMPERSANDS => 10,
+            .TWO_VERTICAL_BARS => 5,
+            .QUESTION_MARK => 3,
+            .EQUALS => 1,
+            else => null,
+        };
+    }
+
     pub fn isTokenFromBinaryOpFamily(self: *Parser, token: TokenType) bool {
-        return self.operatorPrecMap.getPrecedenceFor(token) != null;
+        _ = self;
+        return precedence(token) != null;
     }
 
     pub fn parseMiddleConditional(self: *Parser) anyerror!Expr {
@@ -678,10 +686,10 @@ pub const Parser = struct {
     // FORWARD_SLASH, // /
     // PERCENT_SIGN, // %
     pub fn parseBinaryOp(self: *Parser) !BinaryOperator {
-        const op = self.peekCurrentToken();
+        const op = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         self.advance();
 
-        switch (op.?.tokenType) {
+        switch (op.tokenType) {
             .NEGATION_OP => {
                 return BinaryOperator.Subtract;
             },
@@ -735,10 +743,10 @@ pub const Parser = struct {
     }
 
     pub fn parseUnaryOp(self: *Parser) !UnaryOperator {
-        const op = self.peekCurrentToken();
+        const op = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
         self.advance();
 
-        switch (op.?.tokenType) {
+        switch (op.tokenType) {
             .COMPLEMENT_OP => {
                 return UnaryOperator.COMPLEMENT;
             },
@@ -755,6 +763,7 @@ pub const Parser = struct {
     }
 
     pub fn parseInteger(self: *Parser) !i64 {
+        try self.expect(.CONSTANT);
         const token = self.takeToken();
         const value = try std.fmt.parseInt(i64, token.word, 10);
         return value;
@@ -766,6 +775,7 @@ pub const Parser = struct {
     }
 
     pub fn peekTokenN(self: *Parser, n: usize) ?Token {
+        if (n >= self.tokens.len - self.tokenCursor) return null;
         const idx = self.tokenCursor + n;
         if (idx >= self.tokens.len) return null;
         return self.tokens[idx];
@@ -789,8 +799,8 @@ pub const Parser = struct {
     }
 
     pub fn expectOptional(self: *Parser, tokenType: TokenType) ?Token {
-        const actual = self.peekCurrentToken();
-        if (actual.?.tokenType == tokenType) {
+        const actual = self.peekCurrentToken() orelse return null;
+        if (actual.tokenType == tokenType) {
             return actual;
         }
         return null;

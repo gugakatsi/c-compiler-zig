@@ -26,7 +26,7 @@ const CFileHelper = @import("utilities").fsHelper.CFileHelper;
 pub const CompilerTester = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
-    results: std.ArrayList(CompilerResults),
+    completed: usize = 0,
     cmd: CompilerTestCmd,
 
     pub fn init(
@@ -37,13 +37,12 @@ pub const CompilerTester = struct {
         return .{
             .allocator = allocator,
             .io = io,
-            .results = .empty,
             .cmd = cmd,
         };
     }
 
     pub fn deinit(self: *CompilerTester) void {
-        self.results.deinit(self.allocator);
+        _ = self;
     }
 
     pub fn exec(self: *CompilerTester) !void {
@@ -110,11 +109,8 @@ pub const CompilerTester = struct {
         defer self.allocator.free(content);
         try CFileHelper.saveDataInFile(self.io, content, output_path);
 
-        const result = compiler.results orelse {
-            return error.AssembledCompilerNoResultsError;
-        };
-
-        try self.results.append(self.allocator, result);
+        // The assembly has been saved. All result slices expire on compiler.deinit().
+        self.completed += 1;
     }
 };
 
@@ -155,7 +151,7 @@ pub const CompilerTester = struct {
 
 //     try tester.exec();
 
-//     try testing.expectEqual(@as(usize, 1), tester.results.items.len);
+//     try testing.expectEqual(@as(usize, 1), tester.completed);
 
 //     const out = try std.fs.cwd().readFileAlloc(
 //         testing.allocator,
@@ -200,7 +196,7 @@ pub const CompilerTester = struct {
 
 //     try tester.exec();
 
-//     try testing.expectEqual(@as(usize, 2), tester.results.items.len);
+//     try testing.expectEqual(@as(usize, 2), tester.completed);
 
 //     const out0 = try std.fs.cwd().readFileAlloc(
 //         testing.allocator,
@@ -268,7 +264,7 @@ pub const CompilerTester = struct {
 
 //     try tester.exec();
 
-//     try testing.expectEqual(@as(usize, 0), tester.results.items.len);
+//     try testing.expectEqual(@as(usize, 0), tester.completed);
 
 //     try std.fs.cwd().deleteTree("test-compiler-out");
 // }

@@ -45,7 +45,8 @@ pub const CompilerArgsParser = struct {
     }
 
     pub fn parseCompilerCmd(self: *CompilerArgsParser) !CompilerProdCmd {
-        const file = try self.peekArgs();
+        const start = self.argsCursor;
+        _ = try self.peekArgs();
 
         self.advanceArgs();
 
@@ -54,7 +55,7 @@ pub const CompilerArgsParser = struct {
         self.advanceArgs();
 
         return .{
-            .fileNames = &[_][]const u8{file},
+            .fileNames = self.args[start..][0..1],
             .out = out,
         };
     }

@@ -1,0 +1,1 @@
+../writing-a-c-compiler-tests/tests/chapter_10/invalid_types/redeclare_file_scope_var_as_fun.c-IncompatibleFunctionDeclarations

@@ -1,0 +1,1 @@
+../writing-a-c-compiler-tests/tests/chapter_10/invalid_types/extern_for_loop_counter.c-StorageClassInForInit

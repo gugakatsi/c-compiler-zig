@@ -1,0 +1,1 @@
+../writing-a-c-compiler-tests/tests/chapter_10/invalid_types/redeclare_fun_as_file_scope_var.c-FuncRedeclaredAsVariable

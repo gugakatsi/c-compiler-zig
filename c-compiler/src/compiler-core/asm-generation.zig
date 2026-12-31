@@ -358,8 +358,14 @@ pub const AsmGeneration = struct {
     }
 
     pub fn build(self: *AsmGeneration) !void {
+        if (self.programOutput != null) return error.AssemblyAlreadyBuilt;
         var functions: std.ArrayList(AsmTopLevel) = .empty;
         defer functions.deinit(self.allocator);
+        errdefer for (functions.items) |item| {
+            if (item == .Function) self.allocator.free(item.Function.instructions);
+        };
+        // Reserve before allocating instruction slices so appending cannot fail.
+        try functions.ensureTotalCapacity(self.allocator, self.tackyProgram.functions.len);
 
         for (self.tackyProgram.functions) |tackyTopLevel| {
             switch (tackyTopLevel) {

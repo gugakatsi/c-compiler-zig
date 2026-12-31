@@ -30,7 +30,8 @@ pub const AssembledCompiler = struct {
     codeGen: ?CodeEmission = null,
     semAnalysis: ?SemanticAnalysis = null,
 
-    globalTempVarRegistry: ?TempVarRegistry = null,
+    arena: std.heap.ArenaAllocator,
+    globalTempVarRegistry: TempVarRegistry = .{},
 
     inputFileName: []const u8,
     outputFileName: []const u8,
@@ -46,6 +47,7 @@ pub const AssembledCompiler = struct {
         return .{
             .allocator = allocator,
             .io = io,
+            .arena = std.heap.ArenaAllocator.init(allocator),
             .inputFileName = inputFileName,
             .outputFileName = outputFileName,
         };
@@ -55,17 +57,15 @@ pub const AssembledCompiler = struct {
         if (self.codeGen) |*x| x.deinit();
         if (self.asmGeneration) |*x| x.deinit();
         if (self.tacky) |*x| x.deinit();
+        if (self.semAnalysis) |*x| x.deinit() catch unreachable;
         if (self.parser) |*x| x.deinit();
         if (self.lexer) |*x| x.deinit();
-        if (self.semAnalysis) |*x| {
-            x.deinit() catch unreachable;
-        }
+        self.arena.deinit();
     }
 
+    // Stages borrow fields of self. Keep the compiler in place until deinit.
     pub fn executeViaStr(self: *AssembledCompiler) ![]const u8 {
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-        self.globalTempVarRegistry = .{};
-        var tempVarRegistry = self.globalTempVarRegistry orelse return error.CompilerDriverErrorNoTempVarRegistry;
+        if (self.lexer != null) return error.CompilerAlreadyExecuted;
 
         self.lexer = try Lexer.init(self.allocator, self.io, self.inputFileName, self.outputFileName);
         try self.lexer.?.tokenize();
@@ -74,22 +74,18 @@ pub const AssembledCompiler = struct {
             return error.AssembledCompilerErrorZeroTokens;
         }
 
-        std.debug.print("TOKENS ASSAMBLED:\n{any}\n", .{self.lexer.?.tokens.items});
-
-        self.parser = Parser.init(self.allocator, self.lexer.?.tokens.items);
+        self.parser = Parser.init(self.arena.allocator(), self.lexer.?.tokens.items);
         try self.parser.?.parse();
 
-        self.semAnalysis = SemanticAnalysis.init(&arena, self.parser.?.ast, &tempVarRegistry);
+        self.semAnalysis = SemanticAnalysis.init(&self.arena, self.parser.?.ast, &self.globalTempVarRegistry);
         try self.semAnalysis.?.resolve();
         try self.semAnalysis.?.resolveStatementLabels();
         try self.semAnalysis.?.typeCheck();
 
-        self.tacky = Tacky.init(&arena, self.semAnalysis.?.transformedAst, &tempVarRegistry);
+        self.tacky = Tacky.init(&self.arena, self.semAnalysis.?.transformedAst, &self.globalTempVarRegistry);
         try self.tacky.?.convertToTacky(&self.semAnalysis.?.symTable);
 
-        const tacky_program = &(self.tacky.?.tackyProgramOutput orelse {
-            return error.AssembledCompilerErrorNoTackyOutput;
-        });
+        const tacky_program = if (self.tacky.?.tackyProgramOutput) |*program| program else return error.AssembledCompilerErrorNoTackyOutput;
 
         // std.debug.print("CODE:\n{any}\n", .{tacky_program});
 
