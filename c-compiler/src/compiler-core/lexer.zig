@@ -208,6 +208,9 @@ pub const Lexer = struct {
         if (TokenHelper.isIntKeyW(word) != null) {
             return .{ .tokenType = .INT_KEYW, .word = word };
         }
+        if (TokenHelper.isLongKeyW(word)) {
+            return .{ .tokenType = .LONG_KEYW, .word = word };
+        }
         if (TokenHelper.isVoidKeyW(word) != null) {
             return .{ .tokenType = .VOID_KEYW, .word = word };
         }
@@ -254,16 +257,21 @@ pub const Lexer = struct {
             self.advance();
         }
 
-        // FIXME: fix with regex?
-        if (self.peekN(1)) |c| {
-            if (isAlpha(c)) return error.LexerInvalidConstant;
+        if (self.peek()) |c| {
+            if (c == 'l' or c == 'L') {
+                self.advance();
+            }
         }
 
-        const number = self.inputContent[start..self.inputCursor];
+        if (self.peek()) |c| {
+            if (isAlphaNum(c)) {
+                return error.LexerInvalidConstant;
+            }
+        }
 
         return .{
             .tokenType = .CONSTANT,
-            .word = number,
+            .word = self.inputContent[start..self.inputCursor],
         };
     }
 

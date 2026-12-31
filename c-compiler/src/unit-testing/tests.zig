@@ -34,7 +34,8 @@ test {
     // _ = @import("./sem-analysis-test-8.zig");
     // _ = @import("./tacky-test-8.zig");
     // _ = @import("./asm-gen-test-8.zig");
-    _ = @import("./code-emission-test-8.zig");
+    // _ = @import("./code-emission-test-8.zig");
+    _ = @import("./lexer-test-6.zig");
 }
 
 test "test test" {

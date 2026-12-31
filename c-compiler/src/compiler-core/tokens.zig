@@ -9,6 +9,7 @@ pub const Token = struct {
 
 pub const TOKENS = enum {
     INT_KEYW,
+    LONG_KEYW,
     RETURN_KEYW,
     VOID_KEYW,
 
@@ -164,6 +165,10 @@ pub const TokenHelper = struct {
 
     pub fn isIdentifier(word: []const u8) ?regex.Match {
         return regex.match(word, "^[a-zA-Z_]\\w*\\b$");
+    }
+
+    pub fn isLongKeyW(word: []const u8) bool {
+        return std.mem.eql(u8, word, "long");
     }
 
     pub fn isIntKeyW(word: []const u8) ?regex.Match {
