@@ -5,7 +5,6 @@ const tokens_mod = @import("./tokens.zig");
 const trees = @import("./ast.zig");
 
 const Tree = trees.Tree;
-const Function = trees.Function;
 const Statement = trees.Statement;
 const ReturnStatement = trees.ReturnStatement;
 const Expr = trees.Expr;
@@ -109,9 +108,11 @@ pub const Parser = struct {
         if (tokn.tokenType == TokenType.EQUALS) {
             try self.expectAndAdvance(TokenType.EQUALS);
             const initExpr = try self.parseExpression(0);
-            initExprId = self.uuid.getUid();
-            try self.ast.appendExpr(initExprId, initExpr);
+            const id = self.uuid.getUid();
+            try self.ast.appendExpr(id, initExpr);
+            initExprId = id;
         }
+        try self.expectAndAdvance(TokenType.SEMICOLON);
 
         return .{ .VarDecl = .{ .identifier = identifier.word, .storageClass = typeAndStorage.storageClass, .init = initExprId } };
     }
@@ -368,6 +369,7 @@ pub const Parser = struct {
 
         try self.expectAndAdvance(TokenType.EQUALS);
         const initExpr = try self.parseExpression(minPrec);
+        try self.expectAndAdvance(TokenType.SEMICOLON);
         const uid = self.uuid.getUid();
         try self.ast.appendExpr(uid, initExpr);
 
@@ -436,7 +438,7 @@ pub const Parser = struct {
             try self.expectAndAdvance(TokenType.FOR_KEYW);
             try self.expectAndAdvance(TokenType.OPEN_PARENTH);
             const forInit = try self.parseForInit(0); // Or Declaration
-            try self.expectAndAdvance(TokenType.SEMICOLON);
+            if (forInit == .InitExpr) try self.expectAndAdvance(TokenType.SEMICOLON);
             const expr2Id = try self.parseOptionalExpressionId();
             try self.expectAndAdvance(TokenType.SEMICOLON);
             const expr3Id = try self.parseOptionalExpressionId();
@@ -556,7 +558,7 @@ pub const Parser = struct {
     pub fn parseForInit(self: *Parser, minPrec: i32) anyerror!ForInit {
         _ = minPrec;
         const tokn = self.peekCurrentToken() orelse return error.ParserUnexpectedEOF;
-        if (std.mem.eql(u8, tokn.word, "int")) {
+        if (isDeclarationSpecifier(tokn.tokenType)) {
             const declarationExpr = try self.parseDeclaration(0);
             const varDecl = switch (declarationExpr) {
                 .VarDecl => |decl| decl,

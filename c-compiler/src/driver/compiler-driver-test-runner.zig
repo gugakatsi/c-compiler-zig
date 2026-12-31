@@ -25,15 +25,18 @@ const CFileHelper = @import("utilities").fsHelper.CFileHelper;
 
 pub const CompilerTester = struct {
     allocator: std.mem.Allocator,
+    io: std.Io,
     results: std.ArrayList(CompilerResults),
     cmd: CompilerTestCmd,
 
     pub fn init(
         allocator: std.mem.Allocator,
+        io: std.Io,
         cmd: CompilerTestCmd,
     ) CompilerTester {
         return .{
             .allocator = allocator,
+            .io = io,
             .results = .empty,
             .cmd = cmd,
         };
@@ -52,6 +55,7 @@ pub const CompilerTester = struct {
 
     fn execFolder(self: *CompilerTester, dir_path: []const u8) !void {
         const file_paths = try CFileHelper.getFileNamesFromDir(
+            self.io,
             self.allocator,
             dir_path,
         );
@@ -61,8 +65,8 @@ pub const CompilerTester = struct {
             self.allocator.free(file_paths);
         }
 
-        try CFileHelper.deleteDirIfExists("test-compiler-out");
-        try CFileHelper.createDir("test-compiler-out");
+        try CFileHelper.deleteDirIfExists(self.io, "test-compiler-out");
+        try CFileHelper.createDir(self.io, "test-compiler-out");
 
         for (file_paths, 0..) |path, i| {
             const out_path = try std.fmt.allocPrint(
@@ -77,8 +81,8 @@ pub const CompilerTester = struct {
     }
 
     fn execFile(self: *CompilerTester, file_path: []const u8) !void {
-        try CFileHelper.deleteDirIfExists("test-compiler-out");
-        try CFileHelper.createDir("test-compiler-out");
+        try CFileHelper.deleteDirIfExists(self.io, "test-compiler-out");
+        try CFileHelper.createDir(self.io, "test-compiler-out");
 
         try self.execOne(file_path, "test-compiler-out/out.s");
     }
@@ -90,6 +94,7 @@ pub const CompilerTester = struct {
     ) !void {
         var compiler = AssembledCompiler.init(
             self.allocator,
+            self.io,
             input_path,
             output_path,
         );
@@ -98,12 +103,12 @@ pub const CompilerTester = struct {
         const asmCode = compiler.executeViaStr() catch |err| {
             const content = try std.fmt.allocPrint(self.allocator, "{s}-{s}", .{ input_path, @errorName(err) });
             defer self.allocator.free(content);
-            try CFileHelper.saveDataInFile(content, output_path);
+            try CFileHelper.saveDataInFile(self.io, content, output_path);
             return;
         };
         const content = try std.fmt.allocPrint(self.allocator, "##{s}\n{s}", .{ input_path, asmCode });
         defer self.allocator.free(content);
-        try CFileHelper.saveDataInFile(content, output_path);
+        try CFileHelper.saveDataInFile(self.io, content, output_path);
 
         const result = compiler.results orelse {
             return error.AssembledCompilerNoResultsError;

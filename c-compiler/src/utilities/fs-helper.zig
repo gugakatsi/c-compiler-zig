@@ -1,43 +1,48 @@
 const std = @import("std");
 
-// Checks dir as well
-pub fn ifFileExists(path: []const u8) !bool {
-    var flag1 = true;
-    std.fs.cwd().access(path, .{}) catch |err| {
-        flag1 = if (err == error.FileNotFound) false else true;
-    };
-    return flag1;
-}
-
-pub fn makeDirIfNotExists(dir: []const u8) !void {
-    var flag1 = true;
-    std.fs.cwd().access(dir, .{}) catch |err| {
-        flag1 = if (err == error.FileNotFound) false else true;
-    };
-    if (flag1 == false) {
-        try std.fs.cwd().makeDir("test-tmp");
-    }
-}
-
-pub fn saveDataInFile(data: []u8, path: []const u8) !void {
-    var flag1 = true;
-    std.fs.cwd().access(path, .{}) catch |err| {
-        flag1 = if (err == error.FileNotFound) false else true;
+// Checks files and directories.
+pub fn ifFileExists(
+    io: std.Io,
+    path: []const u8,
+) !bool {
+    std.Io.Dir.cwd().access(io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return false,
+        else => return err,
     };
 
-    if (flag1 == false) {
-        const file = try std.fs.cwd().createFile(path, .{ .read = true });
-        defer file.close();
-
-        try file.writeAll(data);
-    } else {
-        const file = try std.fs.cwd().openFile(path, .{ .mode = .write_only });
-        defer file.close();
-
-        try file.writeAll(data);
-    }
+    return true;
 }
 
-pub fn readDataFromFile(path: []const u8, alloc: std.mem.Allocator) ![]const u8 {
-    return try std.fs.cwd().readFileAlloc(alloc, path, 1 << 20);
+pub fn makeDirIfNotExists(
+    io: std.Io,
+    dir: []const u8,
+) !void {
+    try std.Io.Dir.cwd().createDirPath(io, dir);
+}
+
+pub fn saveDataInFile(
+    io: std.Io,
+    data: []const u8,
+    path: []const u8,
+) !void {
+    try std.Io.Dir.cwd().writeFile(io, .{
+        .sub_path = path,
+        .data = data,
+        .flags = .{
+            .truncate = true,
+        },
+    });
+}
+
+pub fn readDataFromFile(
+    io: std.Io,
+    path: []const u8,
+    alloc: std.mem.Allocator,
+) ![]const u8 {
+    return std.Io.Dir.cwd().readFileAlloc(
+        io,
+        path,
+        alloc,
+        .limited(1 << 20),
+    );
 }

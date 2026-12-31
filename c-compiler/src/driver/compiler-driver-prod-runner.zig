@@ -41,7 +41,7 @@ pub const CompilerProdRunner = struct {
 
     pub fn exec(self: *CompilerProdRunner) !void {
         const asm_code = try self.compiler.executeViaStr();
-        try CFileHelper.saveDataInFile(asm_code, self.cmd.out);
+        try CFileHelper.saveDataInFile(self.compiler.io, asm_code, self.cmd.out);
     }
 };
 

@@ -20,6 +20,7 @@ pub const Lexer = struct {
 
     pub fn init(
         allocator: std.mem.Allocator,
+        io: std.Io,
         inputFileName: []const u8,
         outputFileName: []const u8,
     ) !Lexer {
@@ -27,7 +28,7 @@ pub const Lexer = struct {
             .allocator = allocator,
             .inputFileName = inputFileName,
             .outputFileName = outputFileName,
-            .inputContent = try fsHelper.readDataFromFile(inputFileName, allocator),
+            .inputContent = try fsHelper.readDataFromFile(io, inputFileName, allocator),
             .inputCursor = 0,
             .tokens = std.ArrayList(Token).empty,
             .tokenCursor = 0,
@@ -197,10 +198,10 @@ pub const Lexer = struct {
         const word = self.inputContent[start..self.inputCursor];
 
         // Storage
-        if (TokenHelper.isStaticKeyword(word) != null) {
+        if (TokenHelper.isStaticKeyword(word)) {
             return .{ .tokenType = .STATIC_KEYW, .word = word };
         }
-        if (TokenHelper.isExternKeyword(word) != null) {
+        if (TokenHelper.isExternKeyword(word)) {
             return .{ .tokenType = .EXTERN_KEYW, .word = word };
         }
 

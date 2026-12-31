@@ -28,13 +28,16 @@ const CompilerTester = @import("./compiler-driver-test-runner.zig").CompilerTest
 
 pub const CompilerDriver = struct {
     allocator: std.mem.Allocator,
+    io: std.Io,
     commandParser: *CompilerArgsParser,
 
     pub fn init(
         allocator: std.mem.Allocator,
+        io: std.Io,
         parser: *CompilerArgsParser,
     ) CompilerDriver {
         return .{
+            .io = io,
             .allocator = allocator,
             .commandParser = parser,
         };
@@ -57,6 +60,7 @@ pub const CompilerDriver = struct {
     fn execProdCommand(self: *CompilerDriver, cmd: CompilerProdCmd) !void {
         const compiler = AssembledCompiler.init(
             self.allocator,
+            self.io,
             cmd.fileNames[0],
             cmd.out,
         );
@@ -68,7 +72,7 @@ pub const CompilerDriver = struct {
     }
 
     fn execTestCommand(self: *CompilerDriver, cmd: CompilerTestCmd) !void {
-        var tester = CompilerTester.init(self.allocator, cmd);
+        var tester = CompilerTester.init(self.allocator, self.io, cmd);
         defer tester.deinit();
 
         try tester.exec();
